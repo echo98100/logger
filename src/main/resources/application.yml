@@ -1,0 +1,35 @@
+# 기본 설정. 내 환경 값은 config/application.yml 에 둔다 (config/application.example.yml 참고).
+# Spring Boot 는 실행 폴더의 config/application.yml 을 자동으로 읽는다.
+
+spring:
+  application:
+    name: logger
+  web:
+    resources:
+      add-mappings: false     # 정적 파일은 SpaWebConfig 에서만 처리
+  task:
+    scheduling:
+      pool:
+        size: 2               # 수집기마다 하나씩
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true         # /actuator/health/liveness, /actuator/health/readiness
+
+logger:
+  github:
+    token: ${LOGGER_GITHUB_TOKEN:}
+  jenkins:
+    username: ${LOGGER_JENKINS_USER:}
+    api-token: ${LOGGER_JENKINS_TOKEN:}
+    ingest-token: ${LOGGER_INGEST_TOKEN:}

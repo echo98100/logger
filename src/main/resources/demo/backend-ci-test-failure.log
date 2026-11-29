@@ -1,0 +1,84 @@
+=== build
+Current runner version: '2.329.0'
+##[group]Runner Image
+Image: ubuntu-24.04
+Version: 20261123.1
+##[endgroup]
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+##[endgroup]
+Secret source: Actions
+Prepare workflow directory
+Prepare all required actions
+Getting action download info
+Download action repository 'actions/checkout@v4'
+Download action repository 'actions/setup-java@v4'
+Complete job name: build
+##[group]Run actions/checkout@v4
+with:
+  repository: acme/shop
+  token: ***
+  fetch-depth: 1
+##[endgroup]
+Syncing repository: acme/shop
+Getting Git version info
+Fetching the repository
+Determining the checkout info
+Checking out the ref
+HEAD is now at 5c41d0e 환불 API 추가
+##[group]Run actions/setup-java@v4
+with:
+  distribution: temurin
+  java-version: 21
+  cache: gradle
+##[endgroup]
+Java 21.0.9+10 was downloaded
+Cache restored from key: setup-java-Linux-x64-gradle-4f2a
+##[group]Run ./gradlew build --no-daemon
+./gradlew build --no-daemon
+shell: /usr/bin/bash -e {0}
+env:
+  JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/21.0.9-10/x64
+##[endgroup]
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :compileJava
+> Task :processResources
+> Task :classes
+> Task :resolveMainClassName
+> Task :bootJar
+> Task :jar
+> Task :assemble
+> Task :compileTestJava
+> Task :processTestResources
+> Task :testClasses
+
+> Task :test
+
+OrderServiceTest > 주문_취소_시_재고를_복구한다() FAILED
+    org.opentest4j.AssertionFailedError: expected: <10> but was: <9>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+        at app//com.acme.shop.order.OrderServiceTest.주문_취소_시_재고를_복구한다(OrderServiceTest.java:88)
+
+42 tests completed, 1 failed
+
+> Task :test FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///home/runner/work/shop/shop/backend/build/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 12s
+9 actionable tasks: 9 executed
+##[error]Process completed with exit code 1.
+Post job cleanup.
+Cache saved with key: setup-java-Linux-x64-gradle-4f2a
+Post job cleanup.
+Cleaning up orphan processes

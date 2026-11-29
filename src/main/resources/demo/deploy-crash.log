@@ -1,0 +1,57 @@
+=== s-access
+[Pipeline] { (클러스터 접속 확인)
+[Pipeline] sh
++ kubectl --context shop -n shop auth can-i patch deployments
+yes
+[Pipeline] }
+=== s-diff
+[Pipeline] { (변경 내용)
+[Pipeline] sh
++ git log -1 --oneline
+8c2d4f1 deploy: backend {SHA7}
++ kubectl --context shop -n shop diff -k base/
+-        image: ***/shop/app:backend-{PREV}
++        image: ***/shop/app:backend-{SHA}
+변경 있음 → 배포
+[Pipeline] }
+=== s-dry
+[Pipeline] { (사전 검증)
+[Pipeline] sh
++ kubectl --context shop -n shop apply -k base/ --dry-run=server
+deployment.apps/backend configured (server dry run)
+[Pipeline] }
+=== s-apply
+[Pipeline] { (배포)
+[Pipeline] sh
++ kubectl --context shop -n shop apply -k base/
+deployment.apps/backend configured
+[Pipeline] }
+=== s-rollout
+[Pipeline] { (기동 확인)
+[Pipeline] sh
++ kubectl --context shop -n shop rollout status deployment/backend --timeout=300s
+Waiting for deployment "backend" rollout to finish: 0 of 1 updated replicas are available...
+Waiting for deployment "backend" rollout to finish: 0 of 1 updated replicas are available...
+error: deployment "backend" exceeded its progress deadline
++ kubectl --context shop -n shop get pods -l app=backend
+NAME                       READY   STATUS             RESTARTS      AGE
+backend-7d9c6b5f4-x2k8p    0/1     CrashLoopBackOff   5 (32s ago)   5m10s
+backend-6f8b7c9d8-qq4lm    1/1     Running            0             3h12m
++ kubectl --context shop -n shop logs backend-7d9c6b5f4-x2k8p --previous --tail=12
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ :: Spring Boot ::               (v3.5.16)
+INFO 1 --- [main] o.f.core.internal.command.DbValidate : Validating 9 migrations
+ERROR 1 --- [main] o.s.boot.SpringApplication : Application run failed
+org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'flywayInitializer': Validate failed: Migrations have failed validation
+Migration checksum mismatch for migration version 7
+-> Applied to database : 1418273645
+-> Resolved locally    : -987114210
+Either revert the changes to the migration, or run repair to update the schema history.
+기동 실패: deployment/backend → 직전 버전으로 롤백
++ kubectl --context shop -n shop rollout undo deployment/backend
+deployment.apps/backend rolled back
+롤백한 리소스: deployment/backend
+[Pipeline] }
+ERROR: script returned exit code 1

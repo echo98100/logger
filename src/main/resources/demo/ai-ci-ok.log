@@ -1,0 +1,14 @@
+=== lint-model
+##[group]Run ruff format --check .
+ruff format --check .
+##[endgroup]
+33 files already formatted
+##[group]Run pytest
+pytest
+##[endgroup]
+============================== 26 passed in 3.02s ==============================
+=== lint-agent
+##[group]Run pytest
+pytest
+##[endgroup]
+============================== 18 passed in 2.37s ==============================

@@ -1,0 +1,11 @@
+=== s-access
+[Pipeline] { (클러스터 접속 확인)
+[Pipeline] script
+[Pipeline] {
+[Pipeline] sh
++ kubectl --context shop -n shop auth can-i patch deployments
+error: You must be logged in to the server (the server has asked for the client to provide credentials)
+[Pipeline] echo
+클러스터 접속 불가: 토큰 만료 → 이번 배포는 건너뜀
+[Pipeline] }
+[Pipeline] }

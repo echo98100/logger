@@ -1,0 +1,36 @@
+=== s-access
+[Pipeline] { (클러스터 접속 확인)
+[Pipeline] sh
++ kubectl --context shop -n shop auth can-i patch deployments
+yes
+[Pipeline] }
+=== s-diff
+[Pipeline] { (변경 내용)
+[Pipeline] sh
++ git log -1 --oneline
+3d8e1f0 deploy: backend {SHA7}
++ kubectl --context shop -n shop diff -k base/
+-        image: ***/shop/app:backend-0b7c2a1e
++        image: ***/shop/app:backend-{SHA}
+변경 있음 → 배포
+[Pipeline] }
+=== s-dry
+[Pipeline] { (사전 검증)
+[Pipeline] sh
++ kubectl --context shop -n shop apply -k base/ --dry-run=server
+deployment.apps/backend configured (server dry run)
+[Pipeline] }
+=== s-apply
+[Pipeline] { (배포)
+[Pipeline] sh
++ kubectl --context shop -n shop apply -k base/
+deployment.apps/backend configured
+service/backend unchanged
+[Pipeline] }
+=== s-rollout
+[Pipeline] { (기동 확인)
+[Pipeline] sh
++ kubectl --context shop -n shop rollout status deployment/backend --timeout=300s
+Waiting for deployment "backend" rollout to finish: 1 old replicas are pending termination...
+deployment "backend" successfully rolled out
+[Pipeline] }

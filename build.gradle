@@ -1,0 +1,86 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '3.5.16'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'dev.logger'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+springBoot {
+    buildInfo()
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'logger.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// ── 프론트엔드 (frontend/, React + Vite) ─────────────────────────────
+// 기본: npm ci → npm run build → frontend/dist 를 jar 의 static/ 에 넣는다.
+// -PskipFrontend: npm 빌드를 건너뛴다 (화면은 Vite 개발 서버로 볼 때, 또는 Docker 에서 따로 빌드했을 때).
+//                 frontend/dist 가 이미 있으면 그대로 넣는다.
+
+def skipFrontend = providers.gradleProperty('skipFrontend').isPresent()
+def npmCommand = System.getProperty('os.name').toLowerCase().contains('windows') ? 'npm.cmd' : 'npm'
+
+def npmInstall = tasks.register('npmInstall', Exec) {
+    group = 'frontend'
+    description = 'frontend 의존성 설치 (npm ci)'
+    workingDir = file('frontend')
+    commandLine npmCommand, 'ci', '--no-audit', '--no-fund'
+    inputs.files('frontend/package.json', 'frontend/package-lock.json')
+    outputs.file('frontend/node_modules/.package-lock.json')
+}
+
+def npmBuild = tasks.register('npmBuild', Exec) {
+    group = 'frontend'
+    description = 'frontend 빌드 (npm run build → frontend/dist)'
+    dependsOn npmInstall
+    workingDir = file('frontend')
+    commandLine npmCommand, 'run', 'build'
+    inputs.dir('frontend/src')
+    inputs.files('frontend/index.html', 'frontend/vite.config.ts', 'frontend/tsconfig.json',
+            'frontend/package.json', 'frontend/package-lock.json')
+    outputs.dir('frontend/dist')
+}
+
+tasks.named('processResources', ProcessResources) {
+    if (!skipFrontend) {
+        dependsOn npmBuild
+    }
+    from('frontend/dist') {
+        into 'static'
+    }
+}
+
+tasks.named('clean') {
+    delete 'frontend/dist'
+}

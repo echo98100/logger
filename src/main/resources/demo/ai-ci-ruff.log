@@ -1,0 +1,58 @@
+=== lint-model
+Current runner version: '2.329.0'
+Complete job name: lint-test (ai-model)
+##[group]Run actions/checkout@v4
+with:
+  repository: acme/shop
+  token: ***
+##[endgroup]
+HEAD is now at 9e02b7a 이상 탐지 임계값 설정 분리
+##[group]Run actions/setup-python@v5
+with:
+  python-version-file: ai-model/.python-version
+  cache: pip
+##[endgroup]
+Successfully set up CPython (3.12.8)
+##[group]Run pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+Collecting fastapi==0.121.0
+Collecting ruff==0.14.4
+Collecting pytest==8.4.2
+Successfully installed fastapi-0.121.0 pytest-8.4.2 ruff-0.14.4 uvicorn-0.38.0
+##[group]Run ruff check .
+ruff check .
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+All checks passed!
+##[group]Run ruff format --check .
+ruff format --check .
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+Would reformat: app/routers/anomaly.py
+Would reformat: app/services/detector.py
+2 files would be reformatted, 31 files already formatted
+##[error]Process completed with exit code 1.
+Post job cleanup.
+=== lint-agent
+Current runner version: '2.329.0'
+Complete job name: lint-test (ai-agent)
+##[group]Run ruff check .
+ruff check .
+##[endgroup]
+All checks passed!
+##[group]Run ruff format --check .
+ruff format --check .
+##[endgroup]
+24 files already formatted
+##[group]Run pytest
+pytest
+##[endgroup]
+============================= test session starts ==============================
+collected 18 items
+
+tests/test_agent.py ..........                                          [ 55%]
+tests/test_tools.py ........                                            [100%]
+
+============================== 18 passed in 2.41s ==============================

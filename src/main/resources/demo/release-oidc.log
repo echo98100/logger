@@ -1,0 +1,27 @@
+=== changes
+##[group]Run dorny/paths-filter@v3
+with:
+  filters: .github/filters.yml
+##[endgroup]
+Changes in backend: true
+Changes in frontend: false
+services=["backend"]
+=== build-backend
+Current runner version: '2.329.0'
+Runner name: 'build-mac'
+Runner group name: 'Default'
+Complete job name: build (backend)
+##[group]Run actions/checkout@v4
+##[endgroup]
+HEAD is now at 77ab310 주문 목록 페이지네이션
+##[group]Run aws-actions/configure-aws-credentials@v4
+with:
+  role-to-assume: ***
+  aws-region: ap-northeast-2
+  audience: sts.amazonaws.com
+##[endgroup]
+Assuming role with OIDC
+Assuming role with OIDC
+Assuming role with OIDC
+##[error]Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity
+Post job cleanup.

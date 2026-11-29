@@ -1,0 +1,36 @@
+=== build
+Current runner version: '2.329.0'
+Complete job name: build
+##[group]Run actions/checkout@v4
+with:
+  repository: acme/shop
+##[endgroup]
+HEAD is now at 1f9a3c2 환불 요청 화면
+##[group]Run actions/setup-node@v4
+with:
+  node-version-file: frontend/.nvmrc
+  cache: npm
+##[endgroup]
+Found in cache @ /opt/hostedtoolcache/node/24.11.1/x64
+##[group]Run npm ci
+npm ci
+##[endgroup]
+added 312 packages in 9s
+##[group]Run npm run lint
+npm run lint
+##[endgroup]
+
+> shop-frontend@0.1.0 lint
+> eslint .
+
+##[group]Run npm run build
+npm run build
+##[endgroup]
+
+> shop-frontend@0.1.0 build
+> tsc -b && vite build
+
+src/pages/OrderPage.tsx(4,30): error TS2307: Cannot find module './components/RefundDialog' or its corresponding type declarations.
+src/pages/OrderPage.tsx(57,9): error TS2552: Cannot find name 'RefundDialog'. Did you mean 'RefundDialogProps'?
+##[error]Process completed with exit code 2.
+Post job cleanup.

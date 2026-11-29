@@ -1,0 +1,16 @@
+=== changes
+##[group]Run dorny/paths-filter@v3
+##[endgroup]
+Changes in backend: true
+Changes in frontend: true
+services=["backend","frontend"]
+=== build-backend
+Complete job name: build (backend)
+##[group]Run aws-actions/configure-aws-credentials@v4
+##[endgroup]
+Authenticated as assumedRoleId ***
+##[group]Run docker/build-push-action@v6
+##[endgroup]
+#8 [build 3/6] COPY gradle gradle
+#8 DONE 0.1s
+#9 [build 4/6] RUN ./gradlew dependencies --no-daemon

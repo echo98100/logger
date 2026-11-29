@@ -1,0 +1,35 @@
+=== changes
+##[group]Run dorny/paths-filter@v3
+##[endgroup]
+Changes in backend: true
+services=["backend"]
+=== build-backend
+Complete job name: build (backend)
+##[group]Run aws-actions/configure-aws-credentials@v4
+with:
+  role-to-assume: ***
+  aws-region: ap-northeast-2
+##[endgroup]
+Assuming role with OIDC
+Authenticated as assumedRoleId ***
+##[group]Run aws ecr describe-images
+##[endgroup]
+태그 없음 → 빌드
+##[group]Run docker/build-push-action@v6
+with:
+  platforms: linux/amd64
+  push: true
+  tags: ***.dkr.ecr.ap-northeast-2.amazonaws.com/shop/app:backend-{SHA}
+##[endgroup]
+#12 [build 6/6] RUN ./gradlew bootJar --no-daemon
+#12 DONE 58.2s
+#15 exporting to image
+#15 pushing layers 4.1s done
+#15 DONE 6.3s
+=== release
+##[group]Run kustomize edit set image
+##[endgroup]
+[main 3d8e1f0] deploy: backend {SHA7}
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+To https://github.com/acme/shop-manifests
+   a1c0d2e..3d8e1f0  main -> main
