@@ -2,9 +2,11 @@ package dev.logger.collect.jenkins;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +27,8 @@ public final class JenkinsMapper {
     static final String CONSOLE_STAGE = "console";
     private static final Pattern STAGE_START = Pattern.compile("\\[Pipeline] \\{ \\((.+)\\)\\s*$");
     private static final Pattern JOB_IN_URL = Pattern.compile("/job/(.+?)/\\d+/?$");
+    /** Declarative 가 건너뛴 단계 ("skipped due to earlier failure(s)", "… due to when conditional") */
+    private static final Pattern STAGE_SKIPPED = Pattern.compile("Stage \"(.+?)\" skipped due to");
 
     private JenkinsMapper() {
     }
@@ -50,7 +54,7 @@ public final class JenkinsMapper {
         Instant finished = result == RunResult.RUNNING || started == null || duration <= 0
                 ? null : started.plusMillis(duration);
 
-        List<Stage> stages = stages(stagesJson, result);
+        List<Stage> stages = markSkipped(stages(stagesJson, result), console);
         Map<String, String> logs = console == null ? Map.of() : splitConsole(console, stages);
         if (stages.isEmpty() && console != null) {
             stages = List.of(new Stage(CONSOLE_STAGE, "콘솔", 0, result, started, finished, List.of()));
@@ -125,6 +129,29 @@ public final class JenkinsMapper {
                     r == RunResult.SKIPPED ? null : start, r == RunResult.SKIPPED ? null : end, List.of()));
         }
         return stages;
+    }
+
+    /**
+     * wfapi 는 앞 단계 실패로 건너뛴 단계도 FAILED 로 준다. 콘솔의 "Stage "X" skipped due to …" 로 바로잡는다.
+     * (그대로 두면 건너뛴 단계까지 실패로 잡혀 AI 분석이 한 번 더 돈다)
+     */
+    static List<Stage> markSkipped(List<Stage> stages, String console) {
+        if (console == null || stages.isEmpty()) {
+            return stages;
+        }
+        Set<String> skipped = new HashSet<>();
+        Matcher m = STAGE_SKIPPED.matcher(console);
+        while (m.find()) {
+            skipped.add(m.group(1));
+        }
+        if (skipped.isEmpty()) {
+            return stages;
+        }
+        return stages.stream()
+                .map(s -> skipped.contains(s.name())
+                        ? new Stage(s.id(), s.name(), s.order(), RunResult.SKIPPED, null, null, s.children())
+                        : s)
+                .toList();
     }
 
     /**

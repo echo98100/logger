@@ -79,6 +79,31 @@ class JenkinsMapperTest {
     }
 
     @Test
+    void 앞_단계_실패로_건너뛴_단계는_wfapi_가_FAILED_라도_건너뜀으로() throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        String stages = """
+                {"stages": [
+                  {"id": "15", "name": "설정 검사", "status": "FAILED", "startTimeMillis": 1764550001000, "durationMillis": 449},
+                  {"id": "20", "name": "배포", "status": "FAILED", "startTimeMillis": 1764550002000, "durationMillis": 126}
+                ]}
+                """;
+        String console = """
+                [2026-12-03T06:58:33.388Z] [Pipeline] { (설정 검사)
+                [2026-12-03T06:58:33.743Z] FileNotFoundError: [Errno 2] No such file or directory: 'config/app.json'
+                [Pipeline] }
+                [Pipeline] { (배포)
+                [2026-12-03T06:58:33.889Z] Stage "배포" skipped due to earlier failure(s)
+                [Pipeline] }
+                """;
+        JenkinsMapper.Mapped mapped = JenkinsMapper.map("test", PipelineKind.OTHER, json.readTree(BUILD),
+                json.readTree(stages), console, "FAILURE", null);
+
+        assertThat(mapped.run().stages()).extracting(s -> s.result())
+                .containsExactly(RunResult.FAILURE, RunResult.SKIPPED);
+        assertThat(mapped.run().stages().get(1).startedAt()).isNull();
+    }
+
+    @Test
     void 단계_정보가_없으면_콘솔_하나로() throws Exception {
         JsonNode build = new ObjectMapper().readTree(BUILD);
         JenkinsMapper.Mapped mapped = JenkinsMapper.map("deploy", PipelineKind.OTHER, build, null, CONSOLE, null, null);

@@ -5,7 +5,8 @@ plugins {
 }
 
 group = 'dev.logger'
-version = '0.1.0-SNAPSHOT'
+// 릴리스 이미지는 태그 버전을 -PappVersion 으로 넘긴다 (Dockerfile ARG VERSION)
+version = findProperty('appVersion') ?: '0.1.0-SNAPSHOT'
 
 java {
     toolchain {

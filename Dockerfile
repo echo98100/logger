@@ -14,7 +14,9 @@ COPY gradle gradle
 RUN ./gradlew --no-daemon -q dependencies > /dev/null
 COPY src src
 COPY --from=frontend /app/frontend/dist frontend/dist
-RUN ./gradlew --no-daemon -q bootJar -PskipFrontend
+# 릴리스는 태그 버전(예: 0.1.1)을 넘긴다. 없으면 build.gradle 의 기본 버전
+ARG VERSION=
+RUN ./gradlew --no-daemon -q bootJar -PskipFrontend ${VERSION:+-PappVersion=$VERSION}
 
 # 3) 실행
 FROM eclipse-temurin:21-jre

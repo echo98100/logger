@@ -67,17 +67,17 @@ Jenkins 배포는 push 방식이라 빌드가 끝나는 즉시 들어온다.
 - 데모 데이터, Dockerfile, CI·릴리스 워크플로, 쿠버네티스 예시
 
 **어떻게 확인했나**
-- `./gradlew clean build` 통과 (테스트 34개)
+- `./gradlew clean build` 통과 (테스트 35개)
 - **실제 GitHub Actions** (2026-12-03): 팀 저장소 private repo 에서 실행 목록 수집, 실패 job 로그 다운로드(302 리다이렉트), 오류 구간 자르기, 이후 성공으로 "해결됨" 판정까지 확인
 - **실제 OpenAI** (2026-12-03): `gpt-5-nano` + `reasoning_effort: low` + strict JSON 스키마가 그대로 동작. 자동 분석 → 화면 갱신까지 확인
 - **CI 워크플로** (`ci.yml`): main push 에서 실제로 성공
 - **실제 Jenkins pull** (2026-12-03): 로컬 Jenkins 2.5xx 에서 배포 잡 빌드 수집, `wfapi/describe` 단계 매핑, 배포 커밋 메시지 → 앱 커밋 추적으로 커밋 화면에 빌드(GHA) → 배포(Jenkins) 가 이어지는 것까지 확인. 이때 `tree=…{0,10}` 이 URI 템플릿 변수로 해석되던 버그를 고쳤다
+- **실제 클러스터 배포 + Jenkins push** (2026-12-03): v0.1.0 이미지를 `/logger` 경로로 배포. 일부러 실패시킨 테스트 잡의 post 블록 push → 수신 → 실패 단계 추출 → AI 자동 분석까지 확인. 이때 wfapi 가 앞 단계 실패로 건너뛴 단계도 `FAILED` 로 주는 것을 발견해, 콘솔의 `Stage "X" skipped due to …` 로 건너뜀 처리하도록 고쳤다 (안 고치면 건너뛴 단계도 실패로 잡혀 AI 를 한 번 더 부름)
 - **Docker 이미지** (2026-12-03): 로컬 빌드 후 `context-path: /logger` 로 띄워 probe·화면·비루트 실행 확인
 - 화면은 헤드리스 Chrome 스크린샷으로 데스크톱·모바일 폭(500px)을 확인했다
 
 **확인하지 못한 것**
-- 실제 Jenkins 의 **실패** 빌드 (콘솔 단계 나누기, NOT_BUILT 판정). 확인 시점에 최근 빌드가 모두 성공이었다
-- Jenkins push (클러스터 배포 후)
+- 실제 Jenkins 의 NOT_BUILT 판정 (토큰 만료 시 `ERROR:` 줄로 실패 처리되는지)
 - `release.yml` 실제 실행
 
 ---
@@ -136,7 +136,7 @@ cp config/application.example.yml config/application.yml
   - 조회 전용 Jenkins 사용자의 API 토큰 → `LOGGER_JENKINS_USER`, `LOGGER_JENKINS_TOKEN`
   - `logger.jenkins.url`, `jobs`, `kinds`, `logger.correlation.deploy-commit-message`
   - 배포 빌드가 들어오고, 커밋 화면에서 빌드 → 배포가 이어지는지 확인
-- [ ] **Jenkins push** (클러스터에 올리기 전에 로컬에서 먼저)
+- [x] **Jenkins push** (2026-12-03 클러스터에서 확인)
   - `logger.jenkins.mode: push`, `LOGGER_INGEST_TOKEN`
   - Jenkins credential 2개: `logger-ingest-token` (Secret text), `jenkins-api` (사용자·API 토큰)
   - Jenkinsfile 에 README "Jenkins push 설정" 의 `post` 블록 → 빌드 후 logger 로그에 `jenkins push: …`
