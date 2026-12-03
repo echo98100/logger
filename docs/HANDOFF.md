@@ -67,16 +67,17 @@ Jenkins 배포는 push 방식이라 빌드가 끝나는 즉시 들어온다.
 - 데모 데이터, Dockerfile, CI·릴리스 워크플로, 쿠버네티스 예시
 
 **어떻게 확인했나**
-- `./gradlew clean build` 통과 (테스트 32개)
+- `./gradlew clean build` 통과 (테스트 34개)
 - **실제 GitHub Actions** (2026-12-03): 팀 저장소 private repo 에서 실행 목록 수집, 실패 job 로그 다운로드(302 리다이렉트), 오류 구간 자르기, 이후 성공으로 "해결됨" 판정까지 확인
 - **실제 OpenAI** (2026-12-03): `gpt-5-nano` + `reasoning_effort: low` + strict JSON 스키마가 그대로 동작. 자동 분석 → 화면 갱신까지 확인
 - **CI 워크플로** (`ci.yml`): main push 에서 실제로 성공
-- Jenkins 는 아직 가짜 응답(MockRestServiceServer)으로만 확인했다
+- **실제 Jenkins pull** (2026-12-03): 로컬 Jenkins 2.5xx 에서 배포 잡 빌드 수집, `wfapi/describe` 단계 매핑, 배포 커밋 메시지 → 앱 커밋 추적으로 커밋 화면에 빌드(GHA) → 배포(Jenkins) 가 이어지는 것까지 확인. 이때 `tree=…{0,10}` 이 URI 템플릿 변수로 해석되던 버그를 고쳤다
+- **Docker 이미지** (2026-12-03): 로컬 빌드 후 `context-path: /logger` 로 띄워 probe·화면·비루트 실행 확인
 - 화면은 헤드리스 Chrome 스크린샷으로 데스크톱·모바일 폭(500px)을 확인했다
 
 **확인하지 못한 것**
-- 실제 Jenkins 응답 (`wfapi/describe` 형식, 콘솔 단계 나누기)
-- Docker 이미지 빌드 (두 번째 컴퓨터에는 Docker 가 있음)
+- 실제 Jenkins 의 **실패** 빌드 (콘솔 단계 나누기, NOT_BUILT 판정). 확인 시점에 최근 빌드가 모두 성공이었다
+- Jenkins push (클러스터 배포 후)
 - `release.yml` 실제 실행
 
 ---
@@ -131,7 +132,7 @@ cp config/application.example.yml config/application.yml
   - OpenAI 키: 팀 계정을 쓰더라도 **이 도구 전용 키를 따로 발급** (사용량 구분, 문제 시 이 키만 끌 수 있게)
   - `logger.llm.enabled: true` + `OPENAI_API_KEY` → 실패가 들어오면 자동 분석, 서버 로그에서 토큰 수 확인
   - 모델이 `reasoning_effort` 를 거부하면 `logger.llm.reasoning-effort: ''` 로 끈다
-- [ ] **Jenkins pull** (Jenkins 가 도는 맥에서)
+- [x] **Jenkins pull** (Jenkins 가 도는 맥에서, 2026-12-03 확인)
   - 조회 전용 Jenkins 사용자의 API 토큰 → `LOGGER_JENKINS_USER`, `LOGGER_JENKINS_TOKEN`
   - `logger.jenkins.url`, `jobs`, `kinds`, `logger.correlation.deploy-commit-message`
   - 배포 빌드가 들어오고, 커밋 화면에서 빌드 → 배포가 이어지는지 확인

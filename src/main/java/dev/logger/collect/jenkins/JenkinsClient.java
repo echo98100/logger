@@ -45,14 +45,15 @@ public class JenkinsClient {
 
     public JsonNode builds(String job, int limit) {
         return api.get()
-                .uri(jobPath(job) + "/api/json?tree=builds[number,building,result]{0," + limit + "}")
+                // {0,10} 은 URI 템플릿 변수로 읽히므로 값으로 넘겨 인코딩되게 한다
+                .uri(jobPath(job) + "/api/json?tree={tree}", "builds[number,building,result]{0," + limit + "}")
                 .retrieve()
                 .body(JsonNode.class);
     }
 
     public JsonNode build(String job, long number) {
         return api.get()
-                .uri(jobPath(job) + "/" + number + "/api/json?tree=" + BUILD_TREE)
+                .uri(jobPath(job) + "/" + number + "/api/json?tree={tree}", BUILD_TREE)
                 .retrieve()
                 .body(JsonNode.class);
     }
