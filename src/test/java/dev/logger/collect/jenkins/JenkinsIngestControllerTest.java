@@ -48,7 +48,7 @@ class JenkinsIngestControllerTest {
         Run run = store.findRun(Run.idOf(dev.logger.model.Source.JENKINS, null, "team/deploy", "142")).orElseThrow();
         assertThat(run.result()).isEqualTo(RunResult.FAILURE);   // building 이어도 result 를 따른다
         assertThat(store.findFailures(run.id())).singleElement()
-                .satisfies(f -> assertThat(f.classification().ruleId()).isEqualTo("rollout-deadline-exceeded"));
+                .satisfies(f -> assertThat(f.excerpt().text()).contains("exceeded its progress deadline"));
     }
 
     @Test

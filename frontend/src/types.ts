@@ -59,22 +59,31 @@ export interface FixStep {
   command: string | null
 }
 
+/** LLM 분석 결과 */
 export interface Classification {
-  by: 'RULE' | 'LLM'
-  ruleId: string | null
   category: Category
   title: string
+  /** 로그에서 핵심 오류 줄 (화면에서 강조) */
+  keyLine: string | null
   cause: string
   fix: FixStep[]
   confidence: number
   toCheck: string[]
 }
 
+/** NONE: 자동 분석 대상이 아님(꺼짐·오래됨·상한) · PENDING: 분석 중 · DONE · FAILED: 호출 실패 */
+export type AnalysisState = 'NONE' | 'PENDING' | 'DONE' | 'FAILED'
+
 export interface Failure {
   runId: string
   stageId: string
   stepName: string | null
   excerpt: LogChunk | null
+  /** 오류 구간 서명. 같으면 같은 원인 */
+  signature: string | null
+  analysis: AnalysisState
+  /** 분석하지 못한 이유 */
+  analysisNote: string | null
   classification: Classification | null
 }
 
@@ -127,6 +136,8 @@ export interface LlmStatus {
   provider: string
   model: string
   remainingToday: number
+  /** ISO-8601 기간 (예: PT24H). PT0S 면 자동 분석 안 함 */
+  autoAnalyzeWithin: string
 }
 
 export interface Status {
@@ -135,7 +146,6 @@ export interface Status {
   collectors: CollectorStatus[]
   runCount: number
   llm: LlmStatus
-  rules: number
 }
 
 export interface AnalyzeResult {

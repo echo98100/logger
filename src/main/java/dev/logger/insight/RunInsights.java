@@ -132,13 +132,13 @@ public class RunInsights {
     }
 
     private List<RunItem> recurrences(Snapshot snapshot, Run run) {
-        Set<String> ruleIds = ruleIds(snapshot.failures(run));
-        if (ruleIds.isEmpty()) {
+        Set<String> signatures = signatures(snapshot.failures(run));
+        if (signatures.isEmpty()) {
             return List.of();
         }
         return snapshot.runs.stream()
                 .filter(other -> !other.id().equals(run.id()))
-                .filter(other -> ruleIds(snapshot.failures(other)).stream().anyMatch(ruleIds::contains))
+                .filter(other -> signatures(snapshot.failures(other)).stream().anyMatch(signatures::contains))
                 .limit(RECURRENCES)
                 .map(snapshot::item)
                 .toList();
@@ -155,11 +155,10 @@ public class RunInsights {
                 .toList();
     }
 
-    private static Set<String> ruleIds(List<Failure> failures) {
+    /** 오류 구간이 같은 실패 = 같은 원인 */
+    private static Set<String> signatures(List<Failure> failures) {
         return failures.stream()
-                .map(Failure::classification)
-                .filter(Objects::nonNull)
-                .map(Failure.Classification::ruleId)
+                .map(Failure::signature)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
     }

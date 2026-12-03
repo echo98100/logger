@@ -23,7 +23,6 @@ import org.springframework.web.client.RestClient;
 import dev.logger.TestFixtures;
 import dev.logger.model.Failure.Category;
 import dev.logger.model.Failure.Classification;
-import dev.logger.model.Failure.ClassifiedBy;
 
 class OpenAiAnalyzerTest {
 
@@ -45,8 +44,10 @@ class OpenAiAnalyzerTest {
     @Test
     void 구조화_출력으로_요청하고_결과를_분류로_바꾼다() {
         String content = """
-                {"category":"CODE","title":"모듈을 찾을 수 없음","cause":"없는 파일을 import 했습니다.",
-                 "fix":[{"text":"파일 경로를 확인합니다.","command":null},{"text":"타입 검사","command":"npx tsc --noEmit"}],
+                {"category":"CODE","title":"모듈을 찾을 수 없음","keyLine":"  src/a.tsx(4,30): error TS2307: Cannot find module './B' ",
+                 "cause":"없는 파일을 import 했어요.",
+                 "fix":[{"text":"파일 경로를 확인해요.","command":null},{"text":"타입 검사","command":"npx tsc --noEmit"},
+                        {"text":"스키마를 맞춰요","command":"스키마 확인"}],
                  "confidence":0.8,"toCheck":[]}
                 """;
         String response = """
@@ -67,10 +68,12 @@ class OpenAiAnalyzerTest {
         Classification c = analyzer.analyze(INPUT);
 
         server.verify();
-        assertThat(c.by()).isEqualTo(ClassifiedBy.LLM);
         assertThat(c.category()).isEqualTo(Category.CODE);
-        assertThat(c.fix()).hasSize(2);
+        assertThat(c.keyLine()).isEqualTo("src/a.tsx(4,30): error TS2307: Cannot find module './B'");
+        assertThat(c.fix()).hasSize(3);
         assertThat(c.fix().getFirst().command()).isNull();
+        assertThat(c.fix().get(1).command()).isEqualTo("npx tsc --noEmit");
+        assertThat(c.fix().get(2).command()).isNull();   // 설명 문장은 명령으로 보지 않는다
         assertThat(c.confidence()).isEqualTo(0.8);
     }
 

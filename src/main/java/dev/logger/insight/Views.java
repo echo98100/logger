@@ -47,7 +47,7 @@ public final class Views {
 
     /**
      * @param latestOfPipeline 같은 파이프라인의 가장 최근 실행 (이 실행이 최신이면 null)
-     * @param recurrences      같은 원인(규칙)으로 실패한 다른 실행
+     * @param recurrences      같은 원인(오류 구간이 같음)으로 실패한 다른 실행
      * @param trace            같은 앱 커밋으로 이어진 실행 (시간순)
      */
     public record RunDetail(

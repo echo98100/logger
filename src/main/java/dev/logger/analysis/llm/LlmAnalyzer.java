@@ -9,7 +9,7 @@ public interface LlmAnalyzer {
     String provider();
 
     /**
-     * @return 분류 결과 (by = LLM)
+     * @return 분석 결과
      * @throws LlmException 호출 실패·거절·형식 오류
      */
     Classification analyze(LlmPrompt.Input input);

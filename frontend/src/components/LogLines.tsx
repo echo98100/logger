@@ -7,6 +7,7 @@ export function LogLines({
   showTime,
   wrap,
   activeLine,
+  keyLine,
   collapsed,
   onToggleGroup,
   lineRef,
@@ -15,6 +16,8 @@ export function LogLines({
   showTime: boolean
   wrap: boolean
   activeLine?: number | null
+  /** 원인을 가장 잘 보여 주는 줄 (AI 가 짚은 줄). 강조하고 표시를 붙인다 */
+  keyLine?: number | null
   /** 접힌 묶음 id. 묶음 안 줄은 숨긴다 (묶음 첫 줄은 보임) */
   collapsed?: Set<number>
   onToggleGroup?: (groupId: number) => void
@@ -29,7 +32,7 @@ export function LogLines({
           <div
             key={line.no}
             ref={lineRef?.(line.no)}
-            className={`log-line kind-${line.kind} ${activeLine === line.no ? 'active' : ''}`}
+            className={`log-line kind-${line.kind} ${activeLine === line.no ? 'active' : ''} ${keyLine === line.no ? 'key' : ''}`}
           >
             <span className="log-no">{line.no}</span>
             {showTime && <span className="log-time">{line.time ?? ''}</span>}
@@ -47,6 +50,7 @@ export function LogLines({
                 line.text || ' '
               )}
             </span>
+            {keyLine === line.no && <span className="log-key">◀ 핵심</span>}
           </div>
         )
       })}

@@ -26,11 +26,11 @@ data:
       correlation:
         deploy-commit-message: 'deploy: .* (?<sha>[0-9a-f]{7,40})$'
       analysis:
-        rules-file: config/rules.yaml
+        project-context-file: config/context.md
       llm:
         enabled: true
-  rules.yaml: |
-    []
+  context.md: |
+    # AI 분석에 같이 줄 프로젝트 설명 (선택). 구조·자주 나는 실패·팀 규칙을 짧게.
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -2,6 +2,7 @@ package dev.logger.store;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import dev.logger.model.Failure;
 import dev.logger.model.Run;
@@ -35,4 +36,7 @@ public interface RunStore {
 
     /** 없으면 빈 리스트. */
     List<Failure> findFailures(String runId);
+
+    /** 실패 분석을 읽고 바꾸는 일을 한 번에 한다 (수집과 LLM 분석이 동시에 고칠 때 덮어쓰지 않게). */
+    void updateFailures(String runId, UnaryOperator<List<Failure>> update);
 }

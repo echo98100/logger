@@ -12,7 +12,7 @@ import type { Overview, PipelineStatus, RunItem } from '../types'
 
 const REFRESH_MS = 30_000
 
-/** 같은 파이프라인에서 같은 원인(규칙)으로 난 실패는 한 줄로 묶는다. */
+/** 같은 파이프라인에서 같은 원인(오류 구간이 같음)으로 난 실패는 한 줄로 묶는다. */
 interface ProblemGroup {
   key: string
   latest: RunItem
@@ -23,8 +23,10 @@ interface ProblemGroup {
 function groupProblems(items: RunItem[]): ProblemGroup[] {
   const groups = new Map<string, ProblemGroup>()
   for (const item of items) {
-    const ruleId = item.failure?.classification?.ruleId
-    const key = ruleId ? `${item.run.source}|${item.run.repository}|${item.run.pipeline}|${ruleId}` : item.run.id
+    const signature = item.failure?.signature
+    const key = signature
+      ? `${item.run.source}|${item.run.repository}|${item.run.pipeline}|${signature}`
+      : item.run.id
     const group = groups.get(key)
     if (group) {
       group.count += 1
@@ -118,7 +120,11 @@ function ProblemRow({ group }: { group: ProblemGroup }) {
       <Link to={`/runs/${run.id}`} className="problem-main">
         <span className="problem-title">
           <Mark result={resolvedBy ? 'SKIPPED' : run.result} problem={!resolvedBy} />
-          {c ? c.title : `${where || '실행'} 실패 (원인 미분류)`}
+          {c
+            ? c.title
+            : failure?.analysis === 'PENDING'
+              ? `${where || '실행'} 실패 · AI 가 원인을 찾는 중…`
+              : `${where || '실행'} 에서 실패했어요`}
         </span>
         <span className="problem-where">
           {run.pipeline} #{run.number}
@@ -126,7 +132,7 @@ function ProblemRow({ group }: { group: ProblemGroup }) {
         </span>
       </Link>
       <div className="problem-meta">
-        <CategoryTag category={c?.category ?? null} />
+        {c && <CategoryTag category={c.category} />}
         {group.count > 1 && (
           <span className="tag tag-plain" title="같은 원인으로 반복된 횟수">
             {group.count}회 반복

@@ -16,9 +16,6 @@ import dev.logger.insight.Views.Overview;
 import dev.logger.insight.Views.PipelineStatus;
 import dev.logger.insight.Views.RunDetail;
 import dev.logger.model.Failure;
-import dev.logger.model.Failure.Category;
-import dev.logger.model.Failure.Classification;
-import dev.logger.model.Failure.ClassifiedBy;
 import dev.logger.model.PipelineKind;
 import dev.logger.model.Run;
 import dev.logger.model.RunResult;
@@ -47,10 +44,10 @@ class RunInsightsTest {
         return run;
     }
 
-    private void fail(Run run, String ruleId) {
-        Classification c = ruleId == null ? null
-                : new Classification(ClassifiedBy.RULE, ruleId, Category.INFRA, "t", "c", List.of(), 1.0, List.of());
-        store.saveFailures(run.id(), List.of(new Failure(run.id(), "s", null, null, c)));
+    /** @param signature 오류 구간 서명. 같으면 같은 원인 */
+    private void fail(Run run, String signature) {
+        store.saveFailures(run.id(), List.of(new Failure(run.id(), "s", null, null, signature,
+                Failure.Analysis.NONE, null, null)));
     }
 
     @Test

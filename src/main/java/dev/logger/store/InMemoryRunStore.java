@@ -3,6 +3,7 @@ package dev.logger.store;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -114,6 +115,14 @@ public class InMemoryRunStore implements RunStore {
     public List<Failure> findFailures(String runId) {
         List<Failure> list = failures.getIfPresent(runId);
         return list == null ? List.of() : list;
+    }
+
+    @Override
+    public void updateFailures(String runId, UnaryOperator<List<Failure>> update) {
+        failures.asMap().compute(runId, (id, current) -> {
+            List<Failure> next = update.apply(current == null ? List.of() : current);
+            return next == null || next.isEmpty() ? null : List.copyOf(next);
+        });
     }
 
     private Stream<Run> sorted() {

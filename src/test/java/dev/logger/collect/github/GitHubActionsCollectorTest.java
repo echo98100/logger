@@ -21,8 +21,8 @@ import org.springframework.web.client.RestClient;
 
 import dev.logger.TestFixtures;
 import dev.logger.analysis.FailureAnalyzer;
-import dev.logger.analysis.RuleEngine;
 import dev.logger.analysis.SecretMasker;
+import dev.logger.analysis.llm.LlmService;
 import dev.logger.config.LoggerProperties;
 import dev.logger.ingest.RunIngestor;
 import dev.logger.insight.RunInsights;
@@ -57,8 +57,8 @@ class GitHubActionsCollectorTest {
         GitHubClient client = new GitHubClient(properties.github(), apiBuilder, downloadBuilder);
         store = new InMemoryRunStore(properties);
         SecretMasker masker = new SecretMasker(properties);
-        RunIngestor ingestor = new RunIngestor(store, masker,
-                new FailureAnalyzer(new RuleEngine(properties), properties));
+        RunIngestor ingestor = new RunIngestor(store, masker, new FailureAnalyzer(properties),
+                new LlmService(properties, store, Clock.systemUTC(), null));
         collector = new GitHubActionsCollector(properties, client, ingestor);
     }
 
@@ -128,7 +128,8 @@ class GitHubActionsCollectorTest {
 
         var failure = store.findFailures(run.id()).getFirst();
         assertThat(failure.stepName()).isEqualTo("Build with Gradle");
-        assertThat(failure.classification().ruleId()).isEqualTo("gradle-test-failed");
+        assertThat(failure.classification()).isNull();   // LLM 이 꺼져 있으면 분석 없이 오류 구간만
+        assertThat(failure.analysis()).isEqualTo(dev.logger.model.Failure.Analysis.NONE);
         assertThat(failure.excerpt().text()).contains("주문_취소() FAILED");
 
         // 두 번째 수집: 바뀐 실행이 없으면 job·로그를 다시 부르지 않는다

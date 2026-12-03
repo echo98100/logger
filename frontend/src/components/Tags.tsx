@@ -1,8 +1,8 @@
 import { CATEGORY_LABEL, KIND_LABEL } from '../format'
 import type { Category, PipelineKind } from '../types'
 
-export function CategoryTag({ category }: { category: Category | null }) {
-  const c = category ?? 'UNKNOWN'
+export function CategoryTag({ category }: { category: Category }) {
+  const c = category
   return <span className={`tag tag-${c.toLowerCase()}`}>{CATEGORY_LABEL[c]}</span>
 }
 

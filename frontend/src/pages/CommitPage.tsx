@@ -106,7 +106,7 @@ function CommitBody({ trace }: { trace: CommitTrace }) {
                   <p className="timeline-failure">
                     <Mark result="FAILURE" /> {stage?.name ?? failure.stageId}
                     {failure.stepName && ` › ${failure.stepName}`}:{' '}
-                    {failure.classification?.title ?? '원인 미분류'}
+                    {failure.classification?.title ?? (failure.analysis === 'PENDING' ? 'AI 가 원인을 찾는 중…' : '원인 분석 전')}
                   </p>
                 )}
                 {item.resolvedBy && (

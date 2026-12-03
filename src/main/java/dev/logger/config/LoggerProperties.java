@@ -94,13 +94,11 @@ public record LoggerProperties(
 
     /**
      * @param contextLines       실패 구간 앞쪽으로 남길 줄 수
-     * @param rulesFile          사용자 규칙 파일 (기본 규칙보다 먼저 적용)
      * @param projectContextFile LLM 에 같이 줄 프로젝트 설명 (마크다운)
      * @param maxFailuresPerRun  실행 하나에서 분석할 실패 단계 수
      */
     public record Analysis(
             @DefaultValue("40") int contextLines,
-            String rulesFile,
             String projectContextFile,
             @DefaultValue("3") int maxFailuresPerRun) {
     }
@@ -123,11 +121,12 @@ public record LoggerProperties(
     }
 
     /**
-     * LLM 분석. 규칙에 맞지 않는 실패를 사용자가 요청했을 때만 분석한다.
+     * LLM 분석. 실패가 들어오면 자동으로 분석한다.
      *
-     * @param provider        지금은 openai (Chat Completions 호환 API)
+     * @param provider          지금은 openai (Chat Completions 호환 API)
      * @param reasoningEffort reasoning 모델에 보낼 값 (minimal·low·medium…). 비우면 보내지 않는다
      * @param maxCallsPerDay  하루 호출 상한 (서버 재시작 시 초기화)
+     * @param autoAnalyzeWithin 끝난 지 이 시간 안의 실패만 자동 분석 (더 오래된 실패는 화면의 버튼으로). 0 이면 자동 분석 안 함
      */
     public record Llm(
             @DefaultValue("false") boolean enabled,
@@ -138,7 +137,8 @@ public record LoggerProperties(
             @DefaultValue("low") String reasoningEffort,
             @DefaultValue("1500") int maxOutputTokens,
             @DefaultValue("50") int maxCallsPerDay,
-            @DefaultValue("60s") Duration timeout) {
+            @DefaultValue("60s") Duration timeout,
+            @DefaultValue("24h") Duration autoAnalyzeWithin) {
 
         public boolean ready() {
             return enabled && StringUtils.hasText(apiKey);

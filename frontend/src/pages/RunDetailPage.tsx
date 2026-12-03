@@ -15,11 +15,17 @@ import type { RunDetail, Stage } from '../types'
 
 export function RunDetailPage() {
   const { runId = '' } = useParams()
-  const [running, setRunning] = useState(false)
+  const [refreshMs, setRefreshMs] = useState<number | undefined>(undefined)
   const [version, setVersion] = useState(0)
-  const state = useAsync(() => api.run(runId), [runId, version], running ? 10_000 : undefined)
-  if (state.status === 'success' && (state.data.run.result === 'RUNNING') !== running) {
-    setRunning(state.data.run.result === 'RUNNING')
+  const state = useAsync(() => api.run(runId), [runId, version], refreshMs)
+  if (state.status === 'success') {
+    // AI 분석 중이면 자주, 실행 중이면 가끔 다시 불러온다
+    const next = state.data.failures.some((f) => f.analysis === 'PENDING')
+      ? 3_000
+      : state.data.run.result === 'RUNNING'
+        ? 10_000
+        : undefined
+    if (next !== refreshMs) setRefreshMs(next)
   }
 
   return (

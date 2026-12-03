@@ -67,8 +67,10 @@ export function App() {
       {status.status === 'success' && (
         <footer className="footer muted small">
           logger {status.data.version} ·{' '}
-          {status.data.collectors.map((c) => `${c.name} ${c.enabled ? '켜짐' : '꺼짐'}`).join(' · ')} · 규칙{' '}
-          {status.data.rules}개 · LLM {status.data.llm.enabled ? `${status.data.llm.model}` : '꺼짐'}
+          {status.data.collectors.map((c) => `${c.name} ${c.enabled ? '켜짐' : '꺼짐'}`).join(' · ')} · AI 분석{' '}
+          {status.data.llm.enabled
+            ? `${status.data.llm.model} (오늘 ${status.data.llm.remainingToday}회 남음)`
+            : '꺼짐'}
         </footer>
       )}
     </StatusContext.Provider>

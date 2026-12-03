@@ -3,7 +3,6 @@ package dev.logger.analysis;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
@@ -15,21 +14,19 @@ import dev.logger.model.RunResult;
 import dev.logger.model.Stage;
 
 /**
- * 끝난 실행에서 실패한 단계를 찾아 실패 구간을 자르고 규칙으로 분류한다.
+ * 끝난 실행에서 실패한 단계를 찾아 실패 구간(오류 줄과 그 앞뒤)을 잘라 낸다. 원인 분석은 LLM 이 한다.
  * <ul>
- *   <li>실패·불안정한 실행: 실패한 단계마다 Failure (규칙이 안 맞으면 분류 없이)</li>
- *   <li>건너뛴 실행(NOT_BUILT 등): 규칙이 맞을 때만 Failure (예: 토큰 만료로 배포 건너뜀)</li>
+ *   <li>실패·불안정한 실행: 실패한 단계마다 Failure</li>
+ *   <li>건너뛴 실행(NOT_BUILT 등): 로그에 오류 줄이 있을 때만 Failure (예: 토큰 만료로 배포를 건너뜀)</li>
  * </ul>
  */
 @Component
 public class FailureAnalyzer {
 
-    private final RuleEngine rules;
     private final int contextLines;
     private final int maxFailures;
 
-    public FailureAnalyzer(RuleEngine rules, LoggerProperties properties) {
-        this.rules = rules;
+    public FailureAnalyzer(LoggerProperties properties) {
         this.contextLines = properties.analysis().contextLines();
         this.maxFailures = properties.analysis().maxFailuresPerRun();
     }
@@ -49,17 +46,13 @@ public class FailureAnalyzer {
                 continue;
             }
             List<String> lines = text.lines().toList();
-            String step = failedStep(stage);
-            String stageName = step == null ? stage.name() : stage.name() + " › " + step;
-            Optional<RuleEngine.Match> match = rules.classify(run.source(), stageName, lines);
-            if (!failed && match.isEmpty()) {
+            if (!failed && !LogExcerpts.hasErrorLine(lines)) {
                 continue;
             }
-            LogExcerpts.Excerpt excerpt = LogExcerpts.extract(lines,
-                    match.map(RuleEngine.Match::line).orElse(null), contextLines);
-            failures.add(new Failure(run.id(), stage.id(), step,
+            LogExcerpts.Excerpt excerpt = LogExcerpts.extract(lines, contextLines);
+            failures.add(new Failure(run.id(), stage.id(), failedStep(stage),
                     new LogChunk(run.id(), stage.id(), excerpt.startLine(), excerpt.text()),
-                    match.map(RuleEngine.Match::classification).orElse(null)));
+                    LogExcerpts.signature(excerpt.text()), Failure.Analysis.NONE, null, null));
             if (failures.size() >= maxFailures) {
                 break;
             }

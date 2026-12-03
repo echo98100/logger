@@ -2,7 +2,7 @@
 
 GitHub Actions 와 Jenkins 의 CI/CD 로그를 한 화면에 모으고, 실패한 실행의 원인과 해결 방법을 알려 주는 도구.
 
-> **상태: 개발 중 (0.1.0 전).** 수집(GitHub Actions, Jenkins pull·push), 실패 구간 추출·마스킹·규칙 분류, LLM 분석, 화면이 동작한다. 실제 GitHub·Jenkins·OpenAI 와의 연동은 단위 테스트와 가짜 서버로만 확인했다. 데모 데이터로 화면을 볼 수 있다 ([실행](#실행)). 동작 방식과 남은 확인 순서는 [docs/HANDOFF.md](docs/HANDOFF.md).
+> **상태: 개발 중 (0.1.0 전).** 수집(GitHub Actions, Jenkins pull·push), 실패 구간 추출·마스킹, LLM 자동 분석, 화면이 동작한다. 실제 GitHub Actions·OpenAI 로 확인했고, Jenkins 는 아직 단위 테스트와 가짜 서버로만 확인했다. 데모 데이터로 화면을 볼 수 있다 ([실행](#실행)). 동작 방식과 남은 확인 순서는 [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ---
 
@@ -12,7 +12,7 @@ GitHub Actions 와 Jenkins 의 CI/CD 로그를 한 화면에 모으고, 실패�
 - CI/CD 에 익숙하지 않은 사람은 실패했을 때 어느 로그의 어느 줄을 봐야 하는지부터 막힌다.
 - 같은 원인(토큰 만료, 이미지 태그 중복, 포맷 검사 실패 등)으로 반복해서 실패하는데, 매번 사람이 로그를 읽고 같은 답을 찾는다.
 
-logger 는 흩어진 실행을 **커밋 sha 하나로 이어서** "PR → 빌드 → 배포"를 한 줄로 보여 주고, 실패한 구간만 잘라 **알려진 패턴이면 바로 원인과 해결 방법을** 보여 준다. 처음 보는 실패는 버튼을 누르면 LLM 이 분석한다.
+logger 는 흩어진 실행을 **커밋 sha 하나로 이어서** "PR → 빌드 → 배포"를 한 줄로 보여 주고, 실패가 들어오면 **LLM 이 바로 로그를 읽고** "어디서 멈췄고, 로그의 어느 줄이 문제이고, 무엇을 고치면 되는지"를 CI/CD 에 익숙하지 않은 사람도 알 수 있는 말로 보여 준다.
 
 ## 주요 기능
 
@@ -21,10 +21,9 @@ logger 는 흩어진 실행을 **커밋 sha 하나로 이어서** "PR → 빌드
 | 수집 | GitHub Actions (REST API polling, 실패한 job 로그만 내려받음), Jenkins (API polling 또는 Jenkins 가 보내 주는 push) |
 | 실행 연결 | 커밋 sha 로 CI 실행 → 배포 커밋(메시지·이미지 태그) → CD 실행을 묶음. 연결 규칙은 정규식으로 지정 |
 | 실패 구간 추출 | 실패한 step·stage 만, 오류 줄과 그 앞 일정 줄 수만 잘라 냄 |
-| 규칙 분류 | 정규식 규칙으로 알려진 실패를 먼저 분류. 기본 규칙 29개 ([builtin.yaml](src/main/resources/rules/builtin.yaml)) + 팀 규칙 파일 |
 | 비밀값 마스킹 | 저장·표시·외부 전송 전에 토큰·키 패턴을 한 번 더 가림 |
 | 화면 | 아래 [화면](#화면) 참고 |
-| LLM 분석 | 규칙에 안 맞는 실패를 버튼으로 분석. OpenAI 호환 API, 구조화 출력, 결과 재사용, 하루 상한 (기본 꺼짐) |
+| AI 분석 | 실패가 들어오면 자동으로 분석: 쉬운 말 요약, 핵심 오류 줄, 원인, 해결 순서와 복사할 명령. OpenAI 호환 API, 구조화 출력, 같은 오류는 결과 재사용, 하루 상한 (기본 꺼짐) |
 
 ## 화면
 
@@ -33,7 +32,7 @@ CI/CD 가 실패해서 들어온 개발자가 **"뭐가 실패했지 → 내 코
 | 화면 | 보여 주는 것 |
 | --- | --- |
 | 개요 `/` | 지금 실패 중인 파이프라인 수, **해결이 필요한 실패** (같은 원인 반복은 한 줄로 묶고 횟수 표시), 파이프라인별 상태와 연속 실패 기간, 이후 성공해서 해결된 실패. 30초마다 갱신 |
-| 실행 상세 `/runs/{id}` | 맨 위에 **이미 해결됨 / 아직 실패 중 / 같은 원인 반복** 안내 → **실패 원인** (분류: 코드·설정·인프라, 어디서, 원인, 복사할 수 있는 해결 명령, 주의할 점, 오류 로그 발췌) → 같은 커밋의 빌드 → 배포 흐름 → 단계 목록과 전체 로그 |
+| 실행 상세 `/runs/{id}` | 맨 위에 **이미 해결됨 / 아직 실패 중 / 같은 원인 반복** 안내 → 실패마다 카드 하나: 한 줄 요약과 누가 고쳐야 하는지(코드·설정·환경) → **① 어디서 멈췄나** (통과한 단계 → 멈춘 단계 → 실행 안 된 단계) → **② 로그에서 문제인 부분** (AI 가 짚은 핵심 줄 강조, 앞뒤만 먼저 보여 주고 펼치기) → **③ 왜 실패했고 어떻게 고치나** (원인, 해결 순서, 복사할 명령) → 같은 커밋의 빌드 → 배포 흐름 → 단계 목록과 전체 로그 |
 | 로그 뷰어 | 줄 번호, 오류 줄 빨간 표시, 첫 오류·이전·다음 오류로 이동, GHA `##[group]` 묶음 접기, 시각 표시·줄바꿈 전환 |
 | 커밋 `/commits/{sha}` | "이 커밋 배포됐나" 한 줄 판정 (배포됨 / 배포 실패 / 배포 전 단계에서 멈춤 / 진행 중)과 시간순 흐름 |
 | 실행 목록 `/runs` | 출처·결과·sha 로 거르기 |
@@ -54,7 +53,8 @@ CI/CD 가 실패해서 들어온 개발자가 **"뭐가 실패했지 → 내 코
                 ┌─────────────────────┐
                 │ RunIngestor           │  1) 마스킹 (SecretMasker)
                 │                       │  2) 실행·로그 저장
-                │                       │  3) 실패 분석 (FailureAnalyzer: 구간 추출 + RuleEngine)
+                │                       │  3) 실패 구간 추출 (FailureAnalyzer)
+                │                       │  4) LLM 자동 분석 요청 (LlmService, 백그라운드)
                 └─────────┬───────────┘
                           ▼
                 ┌─────────────────────┐
@@ -63,7 +63,7 @@ CI/CD 가 실패해서 들어온 개발자가 **"뭐가 실패했지 → 내 코
           ┌───────────────┼──────────────────┐
           ▼               ▼                  ▼
    RunInsights        LlmService           화면 · API
-   (흐름·반복·해결)   (버튼 → LLM 분석)
+   (흐름·반복·해결)   (자동·버튼 → LLM 분석)
 ```
 
 ### 공통 모델
@@ -75,7 +75,7 @@ CI/CD 가 실패해서 들어온 개발자가 **"뭐가 실패했지 → 내 코
 | `Run` | 출처(`github-actions`/`jenkins`), 저장소, 파이프라인 이름, 종류(검사·빌드·배포), 실행 번호, 결과, 커밋 sha, 흐름을 잇는 앱 커밋 sha(`traceSha`), 브랜치, 계기(PR·push·정기 실행 등), 실행한 사람, 제목, 시작·종료 시각, 원본 링크 |
 | `Stage` | 이름, 순서, 결과, 시작·종료 시각, 하위 단계 (GHA 의 job → step, Jenkins 의 pipeline stage) |
 | `LogChunk` | 소속 Stage, 시작 줄 번호, 본문 (마스킹 후) |
-| `Failure` | 실패한 Stage·step, 잘라 낸 로그, 분류 결과 (규칙 id 또는 LLM, 분류 `CODE`/`CONFIG`/`INFRA`, 제목, 원인, 해결 단계와 명령, 확신도, 주의할 점) |
+| `Failure` | 실패한 Stage·step, 잘라 낸 로그, 오류 구간 서명(같은 원인 판단), 분석 상태(`NONE`·`PENDING`·`DONE`·`FAILED`), 분석 결과 (분류 `CODE`/`CONFIG`/`INFRA`, 한 줄 요약, 핵심 오류 줄, 원인, 해결 단계와 명령, 확신도, 확인할 것) |
 
 결과가 실패가 아니어도 `Failure` 가 있으면 실패로 본다. 예: 토큰 만료로 배포를 건너뛴 Jenkins `NOT_BUILT`.
 
@@ -108,11 +108,10 @@ GitHub 웹훅은 쓰지 않는다. logger 가 외부에서 접근할 수 없는 
 ### 실패 분석 순서
 
 1. **마스킹**: 저장하기 전에 `ghp_…`, `github_pat_…`, `AKIA…`, `eyJ…`(JWT), `sk-…`, 개인 키, `password=…`, `Authorization: …`, URL 안의 비밀번호를 `***` 로 바꾼다. GHA·Jenkins 의 자동 가림에만 의존하지 않는다. 팀 고유 패턴은 `masking.extra-patterns`.
-2. **규칙 분류**: 팀 규칙 → 기본 규칙 순서로 처음 맞은 규칙을 쓴다. 정규식의 이름 있는 그룹(`(?<test>…)`)을 제목·원인·명령에 넣을 수 있다.
-3. **잘라 내기**: 규칙이 맞은 줄 주변, 없으면 첫 `##[error]` 줄(없으면 마지막 오류 줄) 앞 N 줄(기본 40)과 뒤 5줄.
-4. **LLM (선택)**: 규칙에 안 맞는 실패에서 사용자가 버튼을 눌렀을 때만. 아래 [LLM 분석](#llm-분석).
+2. **잘라 내기**: 첫 `##[error]` 줄(없으면 마지막 오류 줄) 앞 N 줄(기본 40)과 뒤 5줄. 이 구간을 정규화한 서명으로 같은 원인의 반복 실패를 묶는다.
+3. **LLM**: 끝난 지 24시간 안의 실패는 들어오자마자 백그라운드에서 분석한다. 아래 [AI 분석](#ai-분석).
 
-실패로 끝난 실행은 실패한 단계마다 분석한다. 건너뛴 실행(Jenkins `NOT_BUILT` 등)은 규칙이 맞을 때만 실패로 본다.
+실패로 끝난 실행은 실패한 단계마다 분석한다. 건너뛴 실행(Jenkins `NOT_BUILT` 등)은 로그에 오류 줄(`error`, `FAILED`, `Exception` 등)이 있을 때만 실패로 본다.
 
 ---
 
@@ -147,12 +146,11 @@ logger/
 ├── src/main/java/dev/logger/
 │   ├── collect/           # 수집기 (github, jenkins)
 │   ├── ingest/            # 저장 흐름, 앱 커밋 잇기
-│   ├── analysis/          # 마스킹, 구간 추출, 규칙, llm/
+│   ├── analysis/          # 마스킹, 구간 추출, llm/
 │   ├── insight/           # 흐름·반복·해결 계산
 │   ├── store/  api/  web/  demo/  config/  model/
 ├── src/main/resources/
 │   ├── application.yml
-│   ├── rules/builtin.yaml # 기본 규칙
 │   └── demo/              # 데모 로그
 ├── src/test/java/…
 ├── frontend/              # React (Vite, TypeScript)
@@ -177,10 +175,10 @@ logger/
 | `logger.github.repositories[]` | `owner`, `name`, `workflows`(파일 이름, 비우면 전체), `kinds`(워크플로 → `CHECK`·`BUILD`·`DEPLOY`) |
 | `logger.jenkins` | `mode`(`pull`·`push`), `url`, `jobs`(폴더 안은 `folder/job`), `kinds`(잡 → 종류) |
 | `logger.correlation` | `deploy-commit-message`: 배포 커밋 메시지에서 앱 커밋을 찾는 정규식, `image-tag`: 메시지로 못 찾으면 로그에서 찾는 정규식. 둘 다 이름 있는 그룹 `sha` 를 쓴다. 짧은 sha 는 수집한 실행의 전체 sha 로 넓힌다 |
-| `logger.analysis` | `context-lines`, `rules-file`(팀 규칙), `project-context-file`(LLM 에 줄 프로젝트 설명), `max-failures-per-run` |
+| `logger.analysis` | `context-lines`, `project-context-file`(LLM 에 줄 프로젝트 설명), `max-failures-per-run` |
 | `logger.store` | `max-runs`, `max-log-bytes-per-stage`(넘으면 뒤쪽을 남김), `max-total-log-bytes`, `retention` |
 | `logger.masking.extra-patterns` | 팀 고유 비밀값 정규식 |
-| `logger.llm` | `enabled`, `provider`(`openai`), `model`(기본 `gpt-5-nano`), `base-url`, `reasoning-effort`, `max-output-tokens`, `max-calls-per-day` |
+| `logger.llm` | `enabled`, `provider`(`openai`), `model`(기본 `gpt-5-nano`), `base-url`, `reasoning-effort`, `max-output-tokens`, `max-calls-per-day`, `auto-analyze-within`(자동 분석 대상 기간, 기본 24h) |
 | `server.servlet.context-path` | 하위 경로에 띄울 때 (예: `/ci`) |
 
 ### 필요한 토큰
@@ -192,39 +190,18 @@ logger/
 | `LOGGER_INGEST_TOKEN` | Jenkins → logger 전송 (push) | 임의의 긴 문자열. Jenkins credential 과 logger 양쪽에 같은 값 |
 | `OPENAI_API_KEY` | LLM 분석 | 이 도구 전용 키를 권장 (다른 서비스와 사용량·한도가 섞이지 않게) |
 
-### 팀 규칙 파일
+## AI 분석
 
-기본 규칙보다 먼저 검사한다. 예시: [config/rules.example.yaml](config/rules.example.yaml)
-
-```yaml
-- id: team-kubeconfig-expired
-  source: jenkins                   # 생략하면 모든 출처
-  stage: "클러스터 접속 확인"        # 단계·스텝 이름 정규식. 생략하면 모든 단계
-  match:                            # 하나라도 맞으면 적용
-    - 'You must be logged in to the server'
-  category: INFRA                   # CODE | CONFIG | INFRA
-  title: "kubeconfig 토큰 만료로 배포를 건너뜀"
-  cause: "..."
-  fix:
-    - text: "접속되는지 확인합니다."
-      command: "kubectl auth can-i patch deployments"
-  toCheck:
-    - "토큰 값은 채팅·Git 에 올리지 마세요."
-```
-
-match 정규식의 이름 있는 그룹은 `{이름}` 으로 제목·원인·명령에 넣을 수 있다 (예: `(?<test>\S+) > .* FAILED` → `"테스트 실패: {test}"`).
-
-## LLM 분석
-
-규칙에 맞지 않은 실패에서 **"LLM 으로 분석" 버튼을 눌렀을 때만** 호출한다.
+실패가 들어오면 **자동으로** 분석한다 (끝난 지 `auto-analyze-within`, 기본 24시간 안의 실패만). 분석하는 동안 화면에는 "AI 가 로그를 읽고 있어요"가 보이고 끝나면 저절로 바뀐다. 그보다 오래된 실패, 하루 상한에 걸린 실패, 호출이 실패한 경우에는 화면의 버튼으로 다시 요청한다. LLM 이 꺼져 있으면 오류 로그 구간만 보여 준다.
 
 | 항목 | 내용 |
 | --- | --- |
 | 제공자 | OpenAI Chat Completions (`base-url` 을 바꾸면 같은 형식의 호환 API 도 가능). `LlmAnalyzer` 인터페이스로 다른 제공자를 추가할 수 있다 |
 | 기본 모델 | `gpt-5-nano`, `reasoning-effort: low`, 출력 최대 1500 토큰 |
 | 보내는 것 | 파이프라인·단계·스텝·브랜치·계기, **마스킹된 실패 구간만** (타임스탬프 제거), 선택한 프로젝트 설명. 전체 로그는 보내지 않는다 |
-| 받는 것 | 구조화 출력(JSON 스키마, strict): 분류·제목·원인·해결 단계와 명령·확신도·확인할 것 → 규칙 결과와 같은 모양으로 화면에 표시 |
-| 비용 줄이기 | 규칙으로 분류된 실패는 부르지 않음, 이미 분석한 실패는 다시 부르지 않음, 오류 줄이 같은 실패(반복 실패)는 이전 결과 재사용, 하루 호출 상한(`max-calls-per-day`, 기본 50) |
+| 받는 것 | 구조화 출력(JSON 스키마, strict): 분류·한 줄 요약·핵심 오류 줄(로그에서 그대로 복사 → 화면에서 강조)·원인·해결 단계와 명령·확신도·확인할 것 |
+| 말투 | CI/CD 로그에 익숙하지 않은 개발자 기준. ~해요 체, 전문 용어는 괄호로 풀이, 로그의 파일·테스트 이름을 그대로 짚음 |
+| 비용 줄이기 | 이미 분석한 실패는 다시 부르지 않음, 오류 구간이 같은 실패(반복 실패)는 이전 결과 재사용, 오래된 실패는 자동 분석 안 함, 하루 호출 상한(`max-calls-per-day`, 기본 50). 실측: `gpt-5-nano` 한 번에 입력 약 1700 / 출력 약 900 토큰 (1원 미만) |
 | 안전 | 로그 안의 지시문을 따르지 않도록 지시, 비밀값 출력 금지, 화면에 "AI 분석 결과는 틀릴 수 있음" 표시 |
 
 호출마다 사용 토큰이 서버 로그에 남는다 (`llm openai gpt-5-nano: 입력 … / 출력 … 토큰`).
@@ -247,7 +224,7 @@ export LOGGER_GITHUB_TOKEN=...
 
 # 데모 데이터로 화면 보기 (수집 설정 없이)
 ./gradlew bootRun --args='--spring.profiles.active=demo'
-# 실패·해결·반복·미분류·실행 중 사례가 들어간 가짜 실행 18개 (시각은 "지금" 기준)
+# 실패·해결·반복·분석 없음·실행 중 사례가 들어간 가짜 실행 18개 (시각은 "지금" 기준)
 
 # 테스트
 ./gradlew test
@@ -322,7 +299,7 @@ FROM ghcr.io/<owner>/logger:0.1.0
 
 | 항목 | 권장 |
 | --- | --- |
-| 설정 | ConfigMap 으로 `application.yml`·`rules.yaml`·`context.md` 를 `/app/config` 에 마운트 (자동으로 읽힘) |
+| 설정 | ConfigMap 으로 `application.yml`·`context.md` 를 `/app/config` 에 마운트 (자동으로 읽힘) |
 | 토큰 | Secret → 환경변수 |
 | replicas | **1** (메모리 저장이라 여러 개 띄우면 파드마다 데이터가 다름) |
 | resources | requests `100m / 384Mi`, limits `300m / 512Mi`, JVM `-XX:MaxRAMPercentage=75` |
@@ -355,14 +332,14 @@ FROM ghcr.io/<owner>/logger:0.1.0
 **완료**
 - [x] 서버·화면 뼈대, base path·SPA fallback, 메모리 저장
 - [x] 수집: GitHub Actions (pull), Jenkins (pull·push)
-- [x] 분석: 마스킹, 실패 구간 추출, 기본 규칙 29개 + 팀 규칙 파일
+- [x] 분석: 마스킹, 실패 구간 추출
 - [x] 흐름 연결: 배포 커밋 메시지·로그의 이미지 태그 → 앱 커밋, 반복 실패·이후 성공 찾기
-- [x] LLM 분석 (OpenAI 호환, 구조화 출력, 재사용·하루 상한)
+- [x] AI 분석: 실패가 들어오면 자동 (OpenAI 호환, 구조화 출력, 재사용·하루 상한). 규칙 기반 분류는 없앰
 - [x] 화면: 개요, 실행 목록, 실행 상세, 커밋 흐름, 로그 뷰어
 - [x] 데모 데이터 (`demo` 프로필), Dockerfile, CI·릴리스 워크플로, 쿠버네티스 예시
 
 **남은 것**
-- [ ] 실제 GitHub·Jenkins·OpenAI 로 확인 (지금은 테스트·가짜 서버로만 확인)
+- [ ] 실제 Jenkins 로 확인 (GitHub Actions·OpenAI 는 실제로 확인함)
 - [ ] 로그 뷰어: 긴 로그 가상 스크롤
 - [ ] 다른 LLM 제공자 (`LlmAnalyzer` 구현 추가)
 - [ ] 저장소를 DB 로 (재시작해도 유지)
@@ -392,12 +369,12 @@ FROM ghcr.io/<owner>/logger:0.1.0
 
 | 용도 | API |
 | --- | --- |
-| 상태 (수집기·LLM·규칙 수) | `GET /api/status` |
+| 상태 (수집기·LLM) | `GET /api/status` |
 | 개요 | `GET /api/overview` |
 | 실행 목록 / 상세 | `GET /api/runs?source=&result=&sha=&limit=` / `GET /api/runs/{id}` |
 | 단계 로그 | `GET /api/runs/{id}/stages/{stageId}/log` |
 | 커밋 흐름 | `GET /api/commits/{sha}` |
-| LLM 분석 | `POST /api/runs/{id}/failures/{index}/analyze` |
+| AI 분석 다시 요청 | `POST /api/runs/{id}/failures/{index}/analyze` |
 | Jenkins push 수신 | `POST /api/ingest/jenkins` |
 | 헬스체크 | `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` |
 

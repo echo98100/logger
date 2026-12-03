@@ -26,10 +26,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import dev.logger.analysis.LogExcerpts;
 import dev.logger.model.Failure;
 import dev.logger.model.Failure.Category;
 import dev.logger.model.Failure.Classification;
-import dev.logger.model.Failure.ClassifiedBy;
 import dev.logger.model.Failure.FixStep;
 import dev.logger.model.LogChunk;
 import dev.logger.model.PipelineKind;
@@ -45,7 +45,7 @@ import dev.logger.store.RunStore;
  * <p>
  * 시나리오 (가상의 {@code acme/shop} 모노레포 + Jenkins 배포 잡):
  * <ul>
- *   <li>PR 검사: 테스트 실패(코드), 포맷 실패 → 이후 성공(해결됨), 규칙에 없는 실패(미분류)</li>
+ *   <li>PR 검사: 테스트 실패(코드), 포맷 실패 → 이후 성공(해결됨), 분석 결과가 없는 실패</li>
  *   <li>빌드: develop 에서 수동 실행해 OIDC 거부(설정) → 이후 성공, 지금 실행 중인 빌드</li>
  *   <li>배포: 토큰 만료로 3번 건너뜀(인프라) → 성공, 마이그레이션 때문에 기동 실패·롤백이 2번 반복(코드)</li>
  * </ul>
@@ -87,17 +87,17 @@ public class DemoDataLoader {
                 "park-dev", "feature/refund-api", "환불 API 추가", ago(0, 18), 86,
                 List.of(job("build", "build", RunResult.FAILURE, 0, 86, backendSteps(true))));
         save(be212, "backend-ci-test-failure.log", Map.of());
-        failure(be212, "build", "Build with Gradle", "##[error]", 24, 0, rule("gradle-test-failed", Category.CODE,
-                "테스트 실패: OrderServiceTest > 주문_취소_시_재고를_복구한다",
-                "Gradle 테스트 42개 중 1개가 실패했습니다. OrderServiceTest.java 88번째 줄에서 기대값 10, 실제값 9 가 나왔습니다. "
-                        + "이번 변경이 재고 복구 로직이나 테스트의 기대값에 영향을 줬을 가능성이 큽니다.",
+        failure(be212, "build", "Build with Gradle", "##[error]", 24, 0, ai(Category.CODE,
+                "주문 취소 테스트에서 재고 값이 기대와 달라요",
+                "OrderServiceTest > 주문_취소_시_재고를_복구한다() FAILED",
+                "테스트 42개 중 1개가 실패했어요. 주문을 취소하면 재고가 10으로 돌아와야 하는데 9가 나왔어요 "
+                        + "(OrderServiceTest.java 88번째 줄). 이번 변경이 재고 복구 로직에 영향을 줬을 가능성이 커요.",
                 List.of(
-                        new FixStep("실패한 테스트만 로컬에서 실행해 재현합니다.",
+                        new FixStep("실패한 테스트만 내 컴퓨터에서 실행해서 같은 실패가 나는지 확인해요.",
                                 "cd backend && ./gradlew test --tests 'com.acme.shop.order.OrderServiceTest'"),
-                        new FixStep("테스트 리포트에서 전체 내용을 확인합니다.",
-                                "open backend/build/reports/tests/test/index.html"),
-                        new FixStep("고친 뒤 같은 브랜치에 push 하면 PR 검사가 다시 돕니다.", null)),
-                List.of("코드가 틀렸는지, 바뀐 요구사항에 맞춰 테스트 기대값을 고쳐야 하는지 판단이 필요합니다.")));
+                        new FixStep("주문 취소 시 재고를 되돌리는 코드(OrderService 의 취소 처리)를 확인해서 고쳐요.", null),
+                        new FixStep("고친 뒤 같은 브랜치에 push 하면 PR 검사가 다시 돌아요.", null)),
+                List.of("코드가 틀린 건지, 요구사항이 바뀌어서 테스트 기대값을 고쳐야 하는 건지 판단이 필요해요.")));
 
         // ── PR 검사: AI CI (포맷 실패 → 다음 커밋에서 해결) ──────────────────
         Run ai76 = gha("AI CI", PipelineKind.CHECK, 76, RunResult.SUCCESS, sha("ai76"), "pull_request", "sora-dev",
@@ -106,20 +106,21 @@ public class DemoDataLoader {
         Run ai77 = gha("AI CI", PipelineKind.CHECK, 77, RunResult.FAILURE, sha("ai77"), "pull_request", "sora-dev",
                 "feature/anomaly-threshold", "이상 탐지 임계값 설정 분리", ago(0, 52), 41, aiJobs(RunResult.FAILURE, 41));
         save(ai77, "ai-ci-ruff.log", Map.of());
-        failure(ai77, "lint-model", "Ruff format check", "##[error]", 3, 0, rule("ruff-format", Category.CODE,
-                "포맷 검사 실패: 파일 2개 (ruff format)",
-                "ruff format --check 가 포맷이 맞지 않는 파일 2개를 찾았습니다 (app/routers/anomaly.py, app/services/detector.py). "
-                        + "코드 동작 문제는 아니고, 포맷만 맞추면 됩니다.",
+        failure(ai77, "lint-model", "Ruff format check", "##[error]", 3, 0, ai(Category.CODE,
+                "코드 모양(포맷)이 규칙과 달라요: 파일 2개",
+                "Would reformat: app/routers/anomaly.py",
+                "ruff(파이썬 코드 모양 검사 도구)가 들여쓰기·줄바꿈이 규칙과 다른 파일 2개를 찾았어요 "
+                        + "(app/routers/anomaly.py, app/services/detector.py). 코드 동작 문제는 아니고 모양만 맞추면 돼요.",
                 List.of(
-                        new FixStep("포맷을 자동으로 맞춥니다.", "cd ai-model && ruff format ."),
-                        new FixStep("바뀐 파일을 커밋해 push 합니다.", "git commit -am 'style: ruff format' && git push"),
-                        new FixStep("다음부터는 커밋 전에 한 번 돌려 봅니다.", "ruff format --check . && ruff check .")),
+                        new FixStep("포맷을 자동으로 맞춰요.", "cd ai-model && ruff format ."),
+                        new FixStep("바뀐 파일을 커밋해서 push 해요.", "git commit -am 'style: ruff format' && git push"),
+                        new FixStep("다음부터는 커밋 전에 한 번 돌려 보세요.", "ruff format --check . && ruff check .")),
                 List.of()));
         Run ai78 = gha("AI CI", PipelineKind.CHECK, 78, RunResult.SUCCESS, sha("ai78"), "pull_request", "sora-dev",
                 "feature/anomaly-threshold", "style: ruff format", ago(0, 37), 66, aiJobs(RunResult.SUCCESS, 66));
         save(ai78, "ai-ci-ok.log", Map.of());
 
-        // ── PR 검사: Frontend CI (규칙에 없는 실패) ────────────────────────
+        // ── PR 검사: Frontend CI (분석 결과 없음: LLM 이 꺼져 있을 때의 모습) ────────────────────────
         ciSuccess("Frontend CI", 153, "kim-dev", "feature/order-list", "주문 목록 페이지네이션", ago(2, 50), 48, frontendSteps(false));
         Run fe154 = gha("Frontend CI", PipelineKind.CHECK, 154, RunResult.FAILURE, sha("환불 요청 화면"), "pull_request",
                 "kim-dev", "feature/refund-ui", "환불 요청 화면", ago(0, 9), 39,
@@ -131,15 +132,15 @@ public class DemoDataLoader {
         Run rel87 = gha("Build & Release", PipelineKind.BUILD, 87, RunResult.FAILURE, shaD, "workflow_dispatch",
                 "lee-dev", "develop", "주문 목록 페이지네이션", ago(6, 0), 38, releaseJobs(RunResult.FAILURE, 38));
         save(rel87, "release-oidc.log", Map.of());
-        failure(rel87, "build-backend", "Configure AWS credentials", "##[error]", 9, 0, rule("oidc-assume-role-denied",
-                Category.CONFIG,
-                "AWS 권한 받기 실패 (OIDC): main 이 아닌 브랜치에서 실행",
-                "GitHub OIDC 로 AWS 역할을 받지 못했습니다. 이 실행은 develop 브랜치에서 수동으로 실행됐는데, "
-                        + "역할의 신뢰 조건은 main 브랜치만 허용합니다. 코드 문제는 아닙니다.",
+        failure(rel87, "build-backend", "Configure AWS credentials", "##[error]", 9, 0, ai(Category.CONFIG,
+                "AWS 권한을 못 받았어요: main 이 아닌 브랜치에서 실행했어요",
+                "##[error]Could not assume role with OIDC: Not authorized to perform sts:AssumeRoleWithWebIdentity",
+                "GitHub 가 AWS 에 \"나 이 저장소야\" 하고 임시 권한을 받는 단계(OIDC)에서 거절당했어요. "
+                        + "이 실행은 develop 브랜치에서 수동으로 돌렸는데, AWS 쪽은 main 브랜치만 허용하게 돼 있어요. 코드 문제는 아니에요.",
                 List.of(
-                        new FixStep("main 브랜치에서 다시 실행합니다.", "gh workflow run deploy.yml --ref main"),
-                        new FixStep("워크플로에 environment 를 지정했다면 빼세요. OIDC subject 가 바뀌어 거부됩니다.", null)),
-                List.of("main 에서 실행했는데도 실패하면, 역할의 신뢰 정책(sub 조건)을 관리자에게 확인하세요.")));
+                        new FixStep("main 브랜치에서 다시 실행해요.", "gh workflow run deploy.yml --ref main"),
+                        new FixStep("워크플로에 environment 를 지정했다면 빼 주세요. 지정하면 AWS 가 보는 실행 정보가 바뀌어서 거절돼요.", null)),
+                List.of("main 에서 실행했는데도 실패하면, AWS 역할의 신뢰 조건을 관리자에게 확인해 달라고 하세요.")));
 
         Run rel88 = gha("Build & Release", PipelineKind.BUILD, 88, RunResult.SUCCESS, shaA, "push", "kim-dev", "main",
                 "주문 취소 API 추가", ago(3, 12), 142, releaseJobs(RunResult.SUCCESS, 142));
@@ -156,15 +157,16 @@ public class DemoDataLoader {
             Run skipped = jenkins(spec[0], RunResult.NOT_BUILT, sha("manifests-old"), null, "timer", null,
                     "토큰 만료 → 건너뜀", Duration.ofMinutes(spec[1]), 4, deployStages(RunResult.NOT_BUILT, 4));
             save(skipped, "deploy-token-expired.log", Map.of());
-            failure(skipped, "s-access", null, "error: You must", 2, 2, rule("kubeconfig-token-expired", Category.INFRA,
-                    "클러스터 토큰 만료로 배포를 건너뜀",
-                    "Jenkins 가 쓰는 kubeconfig 토큰이 만료돼 클러스터에 접속하지 못했습니다. "
-                            + "코드 문제가 아니며, 토큰을 갱신하기 전까지는 배포가 반영되지 않습니다.",
+            failure(skipped, "s-access", null, "error: You must", 2, 2, ai(Category.INFRA,
+                    "클러스터 접속 토큰이 만료돼서 배포를 건너뛰었어요",
+                    "error: You must be logged in to the server (the server has asked for the client to provide credentials)",
+                    "Jenkins 가 쿠버네티스 클러스터에 접속할 때 쓰는 토큰(kubeconfig)이 만료됐어요. "
+                            + "코드 문제는 아니지만, 토큰을 새로 넣기 전까지는 어떤 변경도 배포되지 않아요.",
                     List.of(
-                            new FixStep("Jenkins 가 도는 PC 에서 토큰을 새로 발급받아 kubeconfig 에 넣습니다.", null),
-                            new FixStep("접속되는지 확인합니다. yes 가 나와야 합니다.",
+                            new FixStep("Jenkins 가 도는 PC 에서 토큰을 새로 발급받아 kubeconfig 에 넣어요.", null),
+                            new FixStep("접속되는지 확인해요. yes 가 나와야 해요.",
                                     "kubectl --context shop -n shop auth can-i patch deployments"),
-                            new FixStep("Jenkins 에서 잡을 한 번 수동 실행하거나, 다음 정기 실행을 기다립니다.", null)),
+                            new FixStep("Jenkins 에서 잡을 한 번 수동으로 실행하거나, 다음 정기 실행을 기다려요.", null)),
                     List.of("토큰 값은 채팅·Git·스크린샷에 올리지 마세요.")));
         }
 
@@ -173,16 +175,17 @@ public class DemoDataLoader {
         save(dep141, "deploy-ok.log", Map.of("{SHA}", shaA, "{SHA7}", shaA.substring(0, 7)));
 
         Map<String, String> crash = Map.of("{SHA}", shaB, "{SHA7}", shaB.substring(0, 7), "{PREV}", shaA);
-        Classification flyway = rule("flyway-checksum-mismatch", Category.CODE,
-                "backend 기동 실패: Flyway 마이그레이션 V7 검증 실패",
-                "새 backend 파드가 뜨지 못하고 CrashLoopBackOff 에 빠져 직전 버전으로 롤백했습니다. "
-                        + "이미 DB 에 적용된 V7 마이그레이션 파일이 수정돼 checksum 이 맞지 않습니다. "
-                        + "Git 에는 실패한 이미지 태그가 남아 있어 정기 실행 때마다 같은 실패가 반복됩니다.",
+        Classification flyway = ai(Category.CODE,
+                "새 backend 가 뜨지 못했어요: 이미 적용된 DB 마이그레이션 V7 을 수정했어요",
+                "Migration checksum mismatch for migration version 7",
+                "새 backend 가 시작하다가 멈춰서(CrashLoopBackOff) 직전 버전으로 되돌렸어요. "
+                        + "이미 DB 에 적용된 V7 마이그레이션 파일 내용이 바뀌어서, Flyway(DB 변경 이력 관리 도구)가 "
+                        + "기록과 파일이 다르다(checksum 불일치)며 시작을 막았어요. 고치기 전까지 정기 실행 때마다 같은 실패가 반복돼요.",
                 List.of(
-                        new FixStep("수정한 V7 파일을 원래 내용으로 되돌리고, 바꾸려던 내용은 새 마이그레이션 파일(V10 등)로 추가합니다.",
+                        new FixStep("수정한 V7 파일을 원래 내용으로 되돌리고, 바꾸려던 내용은 새 마이그레이션 파일(V10 등)로 추가해요.",
                                 "git log -p -- 'backend/src/main/resources/db/migration/V7__*'"),
-                        new FixStep("로컬에서도 같은 오류가 나면 로컬 DB 를 초기화합니다.", "docker compose down -v"),
-                        new FixStep("고친 버전이 배포되기 전까지 반복 실패를 멈추려면, 매니페스트 저장소의 배포 커밋을 되돌립니다.",
+                        new FixStep("내 컴퓨터에서도 같은 오류가 나면 로컬 DB 를 초기화해요.", "docker compose down -v"),
+                        new FixStep("고친 버전이 배포되기 전까지 반복 실패를 멈추려면, 매니페스트 저장소의 배포 커밋을 되돌려요.",
                                 "git revert 8c2d4f1")),
                 List.of("운영 DB 에 flyway repair 를 직접 실행하지 마세요. 팀과 먼저 상의하세요."));
         Run dep142 = jenkins(142, RunResult.FAILURE, sha("manifests-B"), shaB, "scm", "github-actions[bot]",
@@ -255,13 +258,15 @@ public class DemoDataLoader {
         int to = Math.min(lines.size(), index + after + 1);
         LogChunk excerpt = new LogChunk(run.id(), stageId, from + 1, String.join("\n", lines.subList(from, to)));
         List<Failure> list = new ArrayList<>(store.findFailures(run.id()));
-        list.add(new Failure(run.id(), stageId, stepName, excerpt, classification));
+        list.add(new Failure(run.id(), stageId, stepName, excerpt, LogExcerpts.signature(excerpt.text()),
+                classification == null ? Failure.Analysis.NONE : Failure.Analysis.DONE, null, classification));
         store.saveFailures(run.id(), list);
     }
 
-    private static Classification rule(String ruleId, Category category, String title, String cause,
+    /** LLM 이 분석했을 때 나올 모양의 결과 */
+    private static Classification ai(Category category, String title, String keyLine, String cause,
             List<FixStep> fix, List<String> toCheck) {
-        return new Classification(ClassifiedBy.RULE, ruleId, category, title, cause, fix, 1.0, toCheck);
+        return new Classification(category, title, keyLine, cause, fix, 0.9, toCheck);
     }
 
     // ── 단계 구성 ────────────────────────────────────────────────

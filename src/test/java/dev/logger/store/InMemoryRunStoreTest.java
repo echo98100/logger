@@ -75,7 +75,7 @@ class InMemoryRunStoreTest {
         Run first = run(Source.JENKINS, 1, RunResult.FAILURE, null, Instant.now());
         store.saveRun(first);
         store.saveLog(first.id(), "s1", "boom");
-        store.saveFailures(first.id(), List.of(new Failure(first.id(), "s1", null, null, null)));
+        store.saveFailures(first.id(), List.of(new Failure(first.id(), "s1", null, null, null, null, null, null)));
 
         store.saveRun(run(Source.JENKINS, 2, RunResult.SUCCESS, null, Instant.now()));
         store.saveRun(run(Source.JENKINS, 3, RunResult.SUCCESS, null, Instant.now()));

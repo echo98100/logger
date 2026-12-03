@@ -20,7 +20,7 @@ public class AnalysisController {
         this.llm = llm;
     }
 
-    /** 규칙에 맞지 않은 실패를 LLM 으로 분석한다 (화면의 "LLM 으로 분석" 버튼). */
+    /** 실패를 LLM 으로 분석한다 (자동 분석 대상이 아니었거나 실패했을 때 화면의 버튼으로). */
     @PostMapping("/api/runs/{runId}/failures/{index}/analyze")
     public ResponseEntity<?> analyze(@PathVariable String runId, @PathVariable int index) {
         try {

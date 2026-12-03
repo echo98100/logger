@@ -35,8 +35,7 @@ logger:
 
   analysis:
     context-lines: 40
-    # rules-file: config/rules.yaml            # 팀 규칙 (기본 규칙보다 먼저)
-    # project-context-file: config/context.md  # LLM 에 같이 줄 프로젝트 설명
+    # project-context-file: config/context.md  # LLM 에 같이 줄 프로젝트 설명 (구조·자주 나는 실패 등)
 
   store:
     max-runs: 2000
@@ -47,10 +46,11 @@ logger:
   masking:
     extra-patterns: []
 
-  llm:
-    enabled: false                # 켜려면 true + OPENAI_API_KEY
+  llm:                            # 실패가 들어오면 자동으로 원인·해결 방법을 분석한다
+    enabled: false                # 켜려면 true + OPENAI_API_KEY (꺼 두면 오류 로그 구간만 보여 줌)
     provider: openai
     model: gpt-5-nano
     reasoning-effort: low         # reasoning 모델이 아니면 비워 둔다 ('')
     max-output-tokens: 1500
     max-calls-per-day: 50
+    auto-analyze-within: 24h      # 끝난 지 이 시간 안의 실패만 자동 분석 (그보다 오래된 건 화면의 버튼). 0 이면 끔

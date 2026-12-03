@@ -77,18 +77,18 @@ export const SOURCE_LABEL: Record<Source, string> = {
 }
 
 export const CATEGORY_LABEL: Record<Category, string> = {
-  CODE: '코드',
-  CONFIG: '설정',
-  INFRA: '인프라',
-  UNKNOWN: '미분류',
+  CODE: '코드 문제',
+  CONFIG: '설정 문제',
+  INFRA: '환경 문제',
+  UNKNOWN: '판단 어려움',
 }
 
-/** 분류별로 "그래서 내가 뭘 해야 하나" 한 줄 */
+/** 누가 무엇을 고쳐야 하는지 한 줄로 */
 export const CATEGORY_HINT: Record<Category, string> = {
-  CODE: '코드나 테스트를 고쳐서 다시 push 해야 합니다.',
-  CONFIG: '워크플로·매니페스트·실행 방법 같은 설정 문제입니다. 코드는 고칠 필요가 없을 수 있습니다.',
-  INFRA: '코드 문제가 아닙니다. 토큰·네트워크·권한 같은 환경을 확인하세요.',
-  UNKNOWN: '자동으로 분류하지 못했습니다. 오류 로그를 직접 확인하세요.',
+  CODE: '내 코드나 테스트를 고쳐서 다시 push 하면 돼요.',
+  CONFIG: '코드보다는 워크플로·매니페스트·환경변수 같은 설정을 고쳐야 해요.',
+  INFRA: '내 코드 문제가 아니에요. 토큰·네트워크·권한 같은 환경 문제라 담당자 확인이 필요할 수 있어요.',
+  UNKNOWN: 'AI 도 원인 종류를 확실히 판단하지 못했어요. 아래 설명과 로그를 같이 봐 주세요.',
 }
 
 const EVENT_LABEL: Record<string, string> = {

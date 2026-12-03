@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -30,6 +31,15 @@ class SpaWebConfigTest {
             mvc.perform(get("/runs/abc"))
                     .andExpect(status().isOk())
                     .andExpect(content().string(containsString("<base href=\"/\" />")));
+        }
+
+        @Test
+        void index_html_은_매번_확인하고_해시가_붙은_파일은_오래_캐시한다() throws Exception {
+            mvc.perform(get("/runs/abc"))
+                    .andExpect(header().string("Cache-Control", "no-cache"));
+            mvc.perform(get("/assets/app-1a2b3c.js"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", containsString("immutable")));
         }
 
         @Test

@@ -19,7 +19,6 @@ import org.springframework.web.client.RestClientResponseException;
 import dev.logger.config.LoggerProperties;
 import dev.logger.model.Failure.Category;
 import dev.logger.model.Failure.Classification;
-import dev.logger.model.Failure.ClassifiedBy;
 import dev.logger.model.Failure.FixStep;
 
 /**
@@ -109,7 +108,7 @@ public class OpenAiAnalyzer implements LlmAnalyzer {
         List<FixStep> fix = new ArrayList<>();
         for (JsonNode f : node.path("fix")) {
             String command = f.path("command").isNull() ? null : f.path("command").asText(null);
-            fix.add(new FixStep(f.path("text").asText(), StringUtils.hasText(command) ? command : null));
+            fix.add(new FixStep(f.path("text").asText(), looksLikeCommand(command) ? command.strip() : null));
         }
         List<String> toCheck = new ArrayList<>();
         node.path("toCheck").forEach(t -> toCheck.add(t.asText()));
@@ -120,8 +119,15 @@ public class OpenAiAnalyzer implements LlmAnalyzer {
             category = Category.UNKNOWN;
         }
         double confidence = Math.max(0, Math.min(1, node.path("confidence").asDouble(0.5)));
-        return new Classification(ClassifiedBy.LLM, null, category, node.path("title").asText(),
+        String keyLine = node.path("keyLine").isNull() ? null : node.path("keyLine").asText(null);
+        return new Classification(category, node.path("title").asText(),
+                StringUtils.hasText(keyLine) ? keyLine.strip() : null,
                 node.path("cause").asText(), fix, confidence, toCheck);
+    }
+
+    /** 모델이 명령 칸에 설명 문장("스키마 확인" 등)을 넣는 경우를 거른다. 명령은 영문·경로·기호로 시작한다. */
+    static boolean looksLikeCommand(String command) {
+        return StringUtils.hasText(command) && command.strip().matches("^[A-Za-z0-9./~$_\\-].*");
     }
 
     private String errorMessage(RestClientResponseException e) {
