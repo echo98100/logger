@@ -1,0 +1,88 @@
+# 쿠버네티스 배포 예시. <…> 부분을 환경에 맞게 바꾼다.
+# Secret 은 Git 에 넣지 말고 따로 만든다:
+#   kubectl create secret generic logger-secrets \
+#     --from-literal=LOGGER_GITHUB_TOKEN=... \
+#     --from-literal=LOGGER_INGEST_TOKEN=... \
+#     --from-literal=OPENAI_API_KEY=...
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logger-config
+data:
+  # 컨테이너 작업 폴더(/app)의 config/application.yml 은 실행 시 자동으로 읽힌다.
+  application.yml: |
+    server:
+      servlet:
+        context-path: /ci            # Ingress 경로와 맞춘다. 루트에 띄우면 지운다
+    logger:
+      github:
+        repositories:
+          - owner: <org>
+            name: <repo>
+            kinds: { deploy.yml: BUILD }
+      jenkins:
+        mode: push                   # 클러스터에서 Jenkins 에 닿지 않으면 push
+        kinds: { <job>: DEPLOY }
+      correlation:
+        deploy-commit-message: 'deploy: .* (?<sha>[0-9a-f]{7,40})$'
+      analysis:
+        rules-file: config/rules.yaml
+      llm:
+        enabled: true
+  rules.yaml: |
+    []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logger
+spec:
+  replicas: 1                        # 메모리 저장이라 1개만
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: logger }
+  template:
+    metadata:
+      labels: { app: logger }
+    spec:
+      containers:
+        - name: logger
+          image: <registry>/<image>:<tag>
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: logger-secrets
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { cpu: 300m, memory: 512Mi }
+          startupProbe:                # CPU 가 적으면 기동이 느리다
+            httpGet: { path: /ci/actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+            failureThreshold: 18
+          livenessProbe:
+            httpGet: { path: /ci/actuator/health/liveness, port: 8080 }
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /ci/actuator/health/readiness, port: 8080 }
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: logger-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: logger
+spec:
+  selector: { app: logger }
+  ports:
+    - port: 8080
+      targetPort: 8080
+# Ingress 는 클러스터 정책(ingressClassName, host, annotation)에 맞춰 경로 /ci 를 이 Service:8080 으로 연결한다.

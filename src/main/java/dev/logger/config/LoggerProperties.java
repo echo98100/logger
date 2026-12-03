@@ -2,14 +2,17 @@ package dev.logger.config;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
 
+import dev.logger.model.PipelineKind;
+
 /**
- * {@code logger.*} 설정. 값의 의미는 README 의 "설정" 을 참고.
+ * {@code logger.*} 설정. 값의 의미는 README 의 "설정" 과 config/application.example.yml 을 참고.
  */
 @ConfigurationProperties("logger")
 public record LoggerProperties(
@@ -21,10 +24,14 @@ public record LoggerProperties(
         @DefaultValue Masking masking,
         @DefaultValue Llm llm) {
 
+    /**
+     * @param maxRunsPerPoll 저장소마다 한 번에 확인할 최근 실행 수
+     */
     public record GitHub(
             String token,
             @DefaultValue("https://api.github.com") String apiUrl,
             @DefaultValue("2m") Duration pollInterval,
+            @DefaultValue("20") int maxRunsPerPoll,
             @DefaultValue List<Repository> repositories) {
 
         /** 토큰과 대상 저장소가 모두 있어야 수집한다. */
@@ -33,8 +40,15 @@ public record LoggerProperties(
         }
     }
 
-    /** @param workflows 워크플로 파일 이름 (예: ci.yml). 비우면 전체. */
-    public record Repository(String owner, String name, @DefaultValue List<String> workflows) {
+    /**
+     * @param workflows 워크플로 파일 이름 (예: ci.yml). 비우면 전체
+     * @param kinds     워크플로 파일 이름 → 종류 (CHECK·BUILD·DEPLOY). 없으면 PR 이면 CHECK, 아니면 OTHER
+     */
+    public record Repository(
+            String owner,
+            String name,
+            @DefaultValue List<String> workflows,
+            @DefaultValue Map<String, PipelineKind> kinds) {
 
         public String fullName() {
             return owner + "/" + name;
@@ -43,31 +57,52 @@ public record LoggerProperties(
 
     public enum JenkinsMode { PULL, PUSH }
 
+    /**
+     * @param jobs  잡 이름. 폴더 안의 잡은 "folder/job"
+     * @param kinds 잡 이름 → 종류. 없으면 OTHER
+     */
     public record Jenkins(
             @DefaultValue("pull") JenkinsMode mode,
             String url,
             String username,
             String apiToken,
             @DefaultValue("2m") Duration pollInterval,
+            @DefaultValue("10") int maxBuildsPerPoll,
             @DefaultValue List<String> jobs,
+            @DefaultValue Map<String, PipelineKind> kinds,
             String ingestToken) {
 
         /** pull 모드이고 주소와 잡이 있어야 polling 한다. */
         public boolean pullEnabled() {
             return mode == JenkinsMode.PULL && StringUtils.hasText(url) && !jobs.isEmpty();
         }
+
+        /** push 수신은 토큰이 있어야 받는다. */
+        public boolean pushEnabled() {
+            return mode == JenkinsMode.PUSH && StringUtils.hasText(ingestToken);
+        }
     }
 
     /**
-     * 실행을 잇는 정규식. 이름 있는 그룹 {@code sha}, {@code service}, {@code services} 를 쓴다.
+     * 배포 실행을 앱 커밋에 잇는 정규식. 이름 있는 그룹 {@code sha} 를 쓴다.
+     *
+     * @param deployCommitMessage 배포 커밋 메시지 (Jenkins changeSets) 에 적용
+     * @param imageTag            메시지로 못 찾으면 로그 줄에서 찾는다 (예: {@code app:backend-<sha>})
      */
     public record Correlation(String deployCommitMessage, String imageTag) {
     }
 
+    /**
+     * @param contextLines       실패 구간 앞쪽으로 남길 줄 수
+     * @param rulesFile          사용자 규칙 파일 (기본 규칙보다 먼저 적용)
+     * @param projectContextFile LLM 에 같이 줄 프로젝트 설명 (마크다운)
+     * @param maxFailuresPerRun  실행 하나에서 분석할 실패 단계 수
+     */
     public record Analysis(
             @DefaultValue("40") int contextLines,
             String rulesFile,
-            String projectContextFile) {
+            String projectContextFile,
+            @DefaultValue("3") int maxFailuresPerRun) {
     }
 
     /**
@@ -83,9 +118,30 @@ public record LoggerProperties(
             @DefaultValue("7d") Duration retention) {
     }
 
+    /** @param extraPatterns 기본 패턴에 더할 정규식 (맞는 부분을 *** 로 바꾼다) */
     public record Masking(@DefaultValue List<String> extraPatterns) {
     }
 
-    public record Llm(@DefaultValue("false") boolean enabled) {
+    /**
+     * LLM 분석. 규칙에 맞지 않는 실패를 사용자가 요청했을 때만 분석한다.
+     *
+     * @param provider        지금은 openai (Chat Completions 호환 API)
+     * @param reasoningEffort reasoning 모델에 보낼 값 (minimal·low·medium…). 비우면 보내지 않는다
+     * @param maxCallsPerDay  하루 호출 상한 (서버 재시작 시 초기화)
+     */
+    public record Llm(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("openai") String provider,
+            @DefaultValue("gpt-5-nano") String model,
+            String apiKey,
+            @DefaultValue("https://api.openai.com/v1") String baseUrl,
+            @DefaultValue("low") String reasoningEffort,
+            @DefaultValue("1500") int maxOutputTokens,
+            @DefaultValue("50") int maxCallsPerDay,
+            @DefaultValue("60s") Duration timeout) {
+
+        public boolean ready() {
+            return enabled && StringUtils.hasText(apiKey);
+        }
     }
 }

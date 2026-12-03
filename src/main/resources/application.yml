@@ -7,6 +7,10 @@ spring:
   web:
     resources:
       add-mappings: false     # 정적 파일은 SpaWebConfig 에서만 처리
+  servlet:
+    multipart:
+      max-file-size: 12MB     # Jenkins push 의 콘솔 로그
+      max-request-size: 15MB
   task:
     scheduling:
       pool:
@@ -33,3 +37,5 @@ logger:
     username: ${LOGGER_JENKINS_USER:}
     api-token: ${LOGGER_JENKINS_TOKEN:}
     ingest-token: ${LOGGER_INGEST_TOKEN:}
+  llm:
+    api-key: ${OPENAI_API_KEY:}

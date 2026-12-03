@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { api } from '../api'
 import { CATEGORY_HINT, findStage } from '../format'
 import { parseLog } from '../logParse'
+import { useStatus } from '../status'
 import type { Failure, Run } from '../types'
 import { Command } from './Copy'
 import { LogLines } from './LogLines'
@@ -13,11 +15,15 @@ import { CategoryTag } from './Tags'
 export function FailurePanel({
   run,
   failure,
+  index,
   onShowInLog,
+  onAnalyzed,
 }: {
   run: Run
   failure: Failure
+  index: number
   onShowInLog: (stageId: string, line: number) => void
+  onAnalyzed: () => void
 }) {
   const c = failure.classification
   const stage = findStage(run, failure.stageId)
@@ -87,10 +93,11 @@ export function FailurePanel({
           <p>
             규칙에 맞는 실패가 아니어서 자동 분석 결과가 없습니다. 아래 오류 로그에서 빨간 줄부터 확인하세요.
           </p>
-          <button type="button" className="btn" disabled title="4단계에서 추가 예정">
-            LLM 으로 분석 (준비 중)
-          </button>
+          <AnalyzeButton runId={run.id} index={index} onDone={onAnalyzed} />
         </div>
+      )}
+      {c?.by === 'LLM' && (
+        <p className="block muted small">AI 분석 결과입니다. 틀릴 수 있으니 오류 로그와 같이 확인하세요.</p>
       )}
 
       {failure.excerpt && excerpt && (
@@ -111,6 +118,46 @@ export function FailurePanel({
         </div>
       )}
     </article>
+  )
+}
+
+/** 규칙에 맞지 않은 실패를 LLM 으로 분석. 누를 때만 호출한다 (비용). */
+function AnalyzeButton({ runId, index, onDone }: { runId: string; index: number; onDone: () => void }) {
+  const status = useStatus()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const llm = status?.llm
+  const disabledReason = !llm
+    ? '상태를 불러오는 중'
+    : !llm.enabled
+      ? 'LLM 분석이 꺼져 있습니다 (logger.llm.enabled, OPENAI_API_KEY)'
+      : llm.remainingToday <= 0
+        ? '오늘 분석 횟수를 다 썼습니다'
+        : null
+
+  const run = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.analyze(runId, index)
+      onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="analyze">
+      <button type="button" className="btn" disabled={busy || disabledReason !== null} onClick={run}>
+        {busy ? '분석 중…' : 'LLM 으로 분석'}
+      </button>
+      <span className="muted small">
+        {disabledReason ?? `${llm!.model} · 오늘 ${llm!.remainingToday}회 남음`}
+      </span>
+      {error && <p className="tone-fail small">{error}</p>}
+    </div>
   )
 }
 

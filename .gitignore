@@ -10,6 +10,7 @@ frontend/dist/
 # 내 환경 설정 (토큰·내부 주소가 들어갈 수 있음)
 config/*
 !config/application.example.yml
+!config/rules.example.yaml
 .env
 .env.*
 

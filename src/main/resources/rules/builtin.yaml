@@ -1,0 +1,330 @@
+# 기본 규칙. 위에서부터 차례로 검사하고 처음 맞은 규칙을 쓴다 → 구체적인 규칙을 위에 둔다.
+# 팀 고유 규칙은 logger.analysis.rules-file 로 따로 둔다 (이 파일보다 먼저 적용).
+# 문장 안의 {이름} 은 match 정규식의 이름 있는 그룹 값으로 바뀐다.
+
+# ── 클러스터 배포·기동 ─────────────────────────────────────────
+
+- id: flyway-checksum-mismatch
+  match:
+    - 'Migration checksum mismatch for migration version (?<version>\S+)'
+  category: CODE
+  title: "Flyway 마이그레이션 V{version} 검증 실패 (이미 적용된 파일이 바뀜)"
+  cause: "이미 DB 에 적용된 V{version} 마이그레이션 파일의 내용이 바뀌어 checksum 이 맞지 않습니다. 앱이 기동하지 못합니다."
+  fix:
+    - text: "바뀐 V{version} 파일을 원래대로 되돌리고, 바꾸려던 내용은 새 버전의 마이그레이션 파일로 추가합니다."
+      command: "git log -p -- '**/db/migration/V{version}__*'"
+    - text: "로컬 DB 에서만 난 문제라면 로컬 DB 를 초기화합니다."
+      command: "docker compose down -v"
+  toCheck:
+    - "운영 DB 에 flyway repair 를 직접 실행하기 전에 팀과 상의하세요."
+
+- id: flyway-validate-failed
+  match:
+    - 'Validate failed: Migrations have failed validation'
+    - 'Detected applied migration not resolved locally'
+  category: CODE
+  title: "Flyway 마이그레이션 검증 실패"
+  cause: "DB 에 기록된 마이그레이션 이력과 코드의 마이그레이션 파일이 맞지 않습니다. 이미 적용된 파일을 고치거나 지웠을 때 생깁니다."
+  fix:
+    - text: "이미 머지된 마이그레이션 파일은 고치지 말고, 바꿀 내용은 새 파일로 추가합니다."
+    - text: "로컬 DB 에서만 난 문제라면 로컬 DB 를 초기화합니다."
+      command: "docker compose down -v"
+
+- id: oom-killed
+  match:
+    - 'OOMKilled'
+  category: CONFIG
+  title: "메모리 부족으로 컨테이너가 종료됨 (OOMKilled)"
+  cause: "컨테이너가 메모리 limits 를 넘어 강제 종료됐습니다."
+  fix:
+    - text: "Deployment 의 resources.limits.memory 를 늘리거나, 앱의 메모리 사용(JVM 은 -XX:MaxRAMPercentage)을 줄입니다."
+  toCheck:
+    - "네임스페이스 쿼터 안에서 늘릴 수 있는지 확인하세요."
+
+- id: create-container-config-error
+  match:
+    - "couldn't find key (?<key>\\S+) in Secret (?<secret>\\S+)"
+    - 'secret "(?<secret>[^"]+)" not found'
+    - 'CreateContainerConfigError'
+  category: CONFIG
+  title: "컨테이너 설정 오류 (Secret·ConfigMap 참조)"
+  cause: "파드가 참조하는 Secret 이나 키가 없어 컨테이너를 만들지 못했습니다."
+  fix:
+    - text: "참조하는 Secret 의 키 목록을 확인하고, 매니페스트의 이름과 맞춥니다."
+      command: "kubectl get secret <이름> -o jsonpath='{.data}' | jq 'keys'"
+
+- id: image-pull-failed
+  match:
+    - 'ImagePullBackOff'
+    - 'ErrImagePull'
+  category: CONFIG
+  title: "이미지를 받을 수 없음 (ImagePullBackOff)"
+  cause: "클러스터가 이미지를 내려받지 못했습니다. 이미지 이름·태그가 틀렸거나, 아직 레지스트리에 올라가지 않았거나, 권한이 없습니다."
+  fix:
+    - text: "파드가 실제로 쓰려는 이미지 주소와 태그를 확인합니다."
+      command: "kubectl get pods -o jsonpath='{range .items[*]}{.metadata.name}{\"  \"}{..image}{\"\\n\"}{end}'"
+    - text: "그 태그가 레지스트리에 있는지 확인합니다. 이미지 빌드가 배포보다 먼저 끝나야 합니다."
+
+- id: quota-exceeded
+  match:
+    - 'exceeded quota: (?<quota>[\w-]+)'
+    - 'must specify (?<quota>limits\.\w+|requests\.\w+)'
+  category: CONFIG
+  title: "리소스 쿼터 초과 ({quota})"
+  cause: "네임스페이스 쿼터를 넘거나, 쿼터가 요구하는 requests·limits 를 적지 않아 파드가 거부됐습니다."
+  fix:
+    - text: "현재 쿼터 사용량을 확인합니다."
+      command: "kubectl describe resourcequota"
+    - text: "모든 컨테이너에 requests·limits 를 적고, 합계가 쿼터 안에 들어오게 조정합니다."
+
+- id: crash-loop-backoff
+  match:
+    - 'CrashLoopBackOff'
+  category: CODE
+  title: "파드가 계속 재시작됨 (CrashLoopBackOff)"
+  cause: "새 버전의 앱이 기동 직후 종료되고 있습니다. 앱 로그의 마지막 오류가 원인입니다."
+  fix:
+    - text: "직전 실행의 앱 로그를 봅니다."
+      command: "kubectl logs <파드 이름> --previous --tail=100"
+    - text: "로컬에서 같은 설정(환경변수·DB)으로 기동해 재현합니다."
+
+- id: rollout-deadline-exceeded
+  match:
+    - 'deployment "(?<name>[^"]+)" exceeded its progress deadline'
+  category: CODE
+  title: "{name} 배포가 제한 시간 안에 뜨지 않음"
+  cause: "새 파드가 Ready 상태가 되지 못해 배포가 시간 초과됐습니다. 기동 실패, 헬스체크 실패, 이미지 문제일 수 있습니다."
+  fix:
+    - text: "새 파드의 상태와 이벤트를 확인합니다."
+      command: "kubectl describe deployment {name} && kubectl get events --sort-by=.lastTimestamp | tail -20"
+
+# ── 인증·네트워크 (코드 문제 아님) ─────────────────────────────────
+
+- id: kube-unauthorized
+  match:
+    - 'You must be logged in to the server'
+    - 'the server has asked for the client to provide credentials'
+  category: INFRA
+  title: "클러스터 인증 실패 (토큰 만료 가능성)"
+  cause: "kubectl 이 쓰는 인증 정보가 만료됐거나 잘못돼 클러스터에 접속하지 못했습니다. 코드 문제가 아닙니다."
+  fix:
+    - text: "kubeconfig 의 토큰을 새로 발급받아 넣고, 접속되는지 확인합니다."
+      command: "kubectl auth can-i get pods"
+
+- id: kube-unreachable
+  match:
+    - 'Unable to connect to the server'
+    - 'dial tcp [^:]+:\d+: (?:i/o timeout|connect: connection refused)'
+  category: INFRA
+  title: "클러스터에 연결할 수 없음"
+  cause: "네트워크 문제로 클러스터 API 서버에 닿지 않았습니다. 허용된 네트워크 밖이거나 VPN·프록시 문제일 수 있습니다."
+  fix:
+    - text: "클러스터에 접근이 허용된 네트워크에서 다시 실행합니다."
+
+- id: oidc-assume-role-denied
+  match:
+    - 'Not authorized to perform sts:AssumeRoleWithWebIdentity'
+  category: CONFIG
+  title: "AWS 권한 받기 실패 (OIDC)"
+  cause: "GitHub OIDC 로 AWS 역할을 받지 못했습니다. 역할의 신뢰 조건(저장소·브랜치·environment)과 이 실행이 맞지 않을 때 생깁니다."
+  fix:
+    - text: "역할이 허용하는 브랜치(보통 main)에서 실행했는지 확인합니다."
+    - text: "워크플로에 environment 를 지정했다면 OIDC subject 가 바뀝니다. 역할 조건과 맞추거나 빼세요."
+  toCheck:
+    - "워크플로에 permissions: id-token: write 가 있는지 확인하세요."
+
+- id: ecr-tag-immutable
+  match:
+    - "The image tag '(?<tag>[^']+)' already exists"
+  category: CONFIG
+  title: "이미 있는 이미지 태그에 다시 push (태그 변경 불가)"
+  cause: "레지스트리가 태그 덮어쓰기를 막는데, 같은 태그({tag})로 다시 push 했습니다. 같은 커밋으로 워크플로를 다시 돌릴 때 생깁니다."
+  fix:
+    - text: "push 전에 태그가 이미 있는지 확인하고, 있으면 빌드를 건너뛰게 합니다."
+      command: "aws ecr describe-images --repository-name <저장소> --image-ids imageTag={tag}"
+
+- id: registry-auth-failed
+  match:
+    - 'denied: requested access to the resource is denied'
+    - 'unauthorized: authentication required'
+    - 'Error response from daemon: Get "[^"]+": (?:unauthorized|denied)'
+  category: INFRA
+  title: "이미지 레지스트리 인증 실패"
+  cause: "레지스트리에 로그인하지 않았거나 권한·토큰이 만료돼 이미지를 올리거나 받지 못했습니다."
+  fix:
+    - text: "레지스트리 로그인 단계가 push 보다 먼저 성공했는지 확인하고, 자격 증명을 갱신합니다."
+
+- id: docker-keychain
+  match:
+    - 'error storing credentials.*-25308'
+    - 'User interaction is not allowed'
+  category: CONFIG
+  title: "Docker 자격 증명 저장 실패 (macOS 키체인)"
+  cause: "서비스로 도는 러너·Jenkins 가 macOS 키체인에 접근하지 못했습니다."
+  fix:
+    - text: "작업마다 별도 DOCKER_CONFIG 를 쓰고, config.json 의 auths 에 자리표시 항목을 넣어 키체인을 쓰지 않게 합니다."
+
+- id: git-auth-failed
+  match:
+    - 'fatal: Authentication failed'
+    - 'remote: Permission to \S+ denied'
+    - 'remote: Invalid username or (?:password|token)'
+    - 'The requested URL returned error: 40[13]'
+  category: INFRA
+  title: "Git 인증 실패 (토큰 만료·권한 부족)"
+  cause: "저장소에 접근하는 토큰이 만료됐거나 권한이 없습니다."
+  fix:
+    - text: "워크플로·Jenkins 가 쓰는 토큰(PAT)의 만료일과 권한(contents: write 등)을 확인하고 새로 발급해 교체합니다."
+
+- id: network-error
+  match:
+    - 'Could not resolve host'
+    - 'getaddrinfo (?:ENOTFOUND|EAI_AGAIN)'
+    - 'Temporary failure in name resolution'
+    - 'no such host'
+  category: INFRA
+  title: "네트워크 오류 (주소를 찾을 수 없음)"
+  cause: "외부 주소(레지스트리·패키지 저장소 등)를 찾지 못했습니다. 일시적인 네트워크 문제이거나 주소가 바뀌었을 수 있습니다."
+  fix:
+    - text: "잠시 뒤 다시 실행해 보고, 계속되면 대상 주소가 맞는지 확인합니다."
+
+- id: disk-full
+  match:
+    - 'No space left on device'
+  category: INFRA
+  title: "디스크 공간 부족"
+  cause: "빌드 머신의 디스크가 가득 찼습니다."
+  fix:
+    - text: "Docker 캐시와 안 쓰는 이미지를 정리합니다."
+      command: "docker system prune -af"
+
+- id: job-timeout
+  match:
+    - 'has exceeded the maximum execution time'
+    - 'The operation was canceled'
+  category: CONFIG
+  title: "실행 시간 초과"
+  cause: "작업이 제한 시간 안에 끝나지 않아 취소됐습니다."
+  fix:
+    - text: "어느 단계에서 오래 걸렸는지 확인하고, 캐시를 쓰거나 timeout-minutes 를 조정합니다."
+
+# ── 빌드·테스트·린트 (코드 문제) ─────────────────────────────────
+
+- id: gradle-test-failed
+  match:
+    - '(?m)^(?:\S+\s)?(?<test>[\w.$]+) > (?<method>.+?) FAILED\s*$'
+  category: CODE
+  title: "테스트 실패: {test} > {method}"
+  cause: "Gradle 테스트 중 {test} 의 {method} 가 실패했습니다."
+  fix:
+    - text: "실패한 테스트만 로컬에서 실행해 재현합니다."
+      command: "./gradlew test --tests '*{test}'"
+    - text: "테스트 리포트에서 전체 내용을 확인합니다."
+      command: "open build/reports/tests/test/index.html"
+  toCheck:
+    - "코드가 틀렸는지, 바뀐 요구사항에 맞춰 테스트를 고쳐야 하는지 판단이 필요합니다."
+
+- id: gradle-compile-failed
+  match:
+    - "Execution failed for task ':(?<task>compile\\w*Java)'"
+    - "Execution failed for task ':(?<task>compile\\w*Kotlin)'"
+  category: CODE
+  title: "컴파일 실패 ({task})"
+  cause: "소스 코드가 컴파일되지 않습니다. 로그에서 '파일:줄: error:' 형태의 줄이 원인입니다."
+  fix:
+    - text: "로컬에서 같은 작업을 실행해 오류 위치를 확인합니다."
+      command: "./gradlew {task}"
+
+- id: maven-test-failed
+  match:
+    - 'There are test failures'
+    - '\[ERROR\] Tests run: \d+, Failures: [1-9]'
+  category: CODE
+  title: "테스트 실패 (Maven)"
+  cause: "Maven 테스트 중 실패한 테스트가 있습니다."
+  fix:
+    - text: "로컬에서 테스트를 실행해 재현합니다."
+      command: "./mvnw test"
+
+- id: pytest-failed
+  match:
+    - '(?m)^FAILED (?<test>\S+)'
+  category: CODE
+  title: "테스트 실패: {test}"
+  cause: "pytest 테스트가 실패했습니다."
+  fix:
+    - text: "실패한 테스트만 로컬에서 실행합니다."
+      command: "pytest '{test}' -x"
+
+- id: ruff-format
+  match:
+    - 'Would reformat: (?<file>\S+)'
+  category: CODE
+  title: "포맷 검사 실패 (ruff format)"
+  cause: "ruff format --check 가 포맷이 맞지 않는 파일을 찾았습니다 (예: {file}). 코드 동작 문제는 아닙니다."
+  fix:
+    - text: "포맷을 자동으로 맞추고 커밋합니다."
+      command: "ruff format ."
+
+- id: ruff-check
+  match:
+    - '(?m)^Found (?<count>\d+) errors?\.'
+  category: CODE
+  title: "린트 실패 (ruff, {count}개)"
+  cause: "ruff check 가 규칙 위반 {count}개를 찾았습니다."
+  fix:
+    - text: "자동으로 고칠 수 있는 것부터 고칩니다."
+      command: "ruff check . --fix"
+
+- id: eslint-failed
+  match:
+    - '✖ (?<count>\d+) problems? \(\d+ errors?'
+  category: CODE
+  title: "린트 실패 (ESLint, {count}개)"
+  cause: "ESLint 가 규칙 위반을 찾았습니다."
+  fix:
+    - text: "로컬에서 린트를 돌려 확인합니다."
+      command: "npm run lint"
+
+- id: typescript-error
+  match:
+    - '(?<file>[\w./-]+\.tsx?)\((?<pos>\d+,\d+)\): error TS(?<code>\d+): (?<message>.+)'
+  category: CODE
+  title: "TypeScript 오류 TS{code}: {file}"
+  cause: "{file}({pos}) 에서 타입 검사가 실패했습니다: {message}"
+  fix:
+    - text: "로컬에서 타입 검사를 돌려 확인합니다."
+      command: "npx tsc --noEmit"
+
+- id: npm-lock-mismatch
+  match:
+    - '`npm ci` can only install packages when your package.json and package-lock.json'
+    - 'npm (?:ERR!|error) code EUSAGE'
+  category: CONFIG
+  title: "package-lock.json 이 package.json 과 맞지 않음"
+  cause: "package.json 을 바꾼 뒤 package-lock.json 을 갱신하지 않았습니다."
+  fix:
+    - text: "로컬에서 의존성을 설치해 lock 파일을 갱신하고 같이 커밋합니다."
+      command: "npm install && git add package-lock.json"
+
+- id: dependency-not-found
+  match:
+    - 'Could not resolve all (?:files|dependencies) for configuration'
+    - 'ERROR: No matching distribution found for (?<package>\S+)'
+    - 'npm (?:ERR!|error) code E404'
+  category: CONFIG
+  title: "의존성을 받을 수 없음"
+  cause: "선언한 라이브러리나 버전을 저장소에서 찾지 못했습니다. 이름·버전 오타이거나 네트워크 문제일 수 있습니다."
+  fix:
+    - text: "의존성 이름과 버전을 확인하고 로컬에서 설치해 봅니다."
+
+- id: docker-build-failed
+  match:
+    - 'ERROR: failed to solve: (?<message>.+)'
+    - 'failed to solve: (?<message>.+)'
+  category: CODE
+  title: "Docker 이미지 빌드 실패"
+  cause: "Dockerfile 단계가 실패했습니다: {message}"
+  fix:
+    - text: "로컬에서 같은 플랫폼으로 빌드해 재현합니다."
+      command: "docker build --platform linux/amd64 ."

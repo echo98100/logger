@@ -122,9 +122,23 @@ export interface CollectorStatus {
   pollInterval: string
 }
 
+export interface LlmStatus {
+  enabled: boolean
+  provider: string
+  model: string
+  remainingToday: number
+}
+
 export interface Status {
   version: string
   demo: boolean
   collectors: CollectorStatus[]
   runCount: number
+  llm: LlmStatus
+  rules: number
+}
+
+export interface AnalyzeResult {
+  outcome: 'ANALYZED' | 'REUSED' | 'ALREADY'
+  classification: Classification
 }

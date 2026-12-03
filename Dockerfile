@@ -23,5 +23,6 @@ RUN useradd --system --uid 10001 logger
 COPY --from=backend /app/build/libs/logger.jar app.jar
 USER 10001
 EXPOSE 8080
+# 설정은 /app/config/application.yml 로 마운트하면 자동으로 읽힌다
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

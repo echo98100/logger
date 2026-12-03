@@ -16,7 +16,8 @@ import type { RunDetail, Stage } from '../types'
 export function RunDetailPage() {
   const { runId = '' } = useParams()
   const [running, setRunning] = useState(false)
-  const state = useAsync(() => api.run(runId), [runId], running ? 10_000 : undefined)
+  const [version, setVersion] = useState(0)
+  const state = useAsync(() => api.run(runId), [runId, version], running ? 10_000 : undefined)
   if (state.status === 'success' && (state.data.run.result === 'RUNNING') !== running) {
     setRunning(state.data.run.result === 'RUNNING')
   }
@@ -32,7 +33,9 @@ export function RunDetailPage() {
         </div>
       }
     >
-      {(detail) => <RunDetailBody key={detail.run.id} detail={detail} />}
+      {(detail) => (
+        <RunDetailBody key={detail.run.id} detail={detail} onChanged={() => setVersion((v) => v + 1)} />
+      )}
     </Loadable>
   )
 }
@@ -44,7 +47,7 @@ function defaultStage(detail: RunDetail): string | null {
   return bad?.id ?? detail.run.stages[0]?.id ?? null
 }
 
-function RunDetailBody({ detail }: { detail: RunDetail }) {
+function RunDetailBody({ detail, onChanged }: { detail: RunDetail; onChanged: () => void }) {
   const { run, failures } = detail
   const [stageId, setStageId] = useState<string | null>(() => defaultStage(detail))
   const [focus, setFocus] = useState<{ line: number; seq: number } | null>(null)
@@ -63,7 +66,7 @@ function RunDetailBody({ detail }: { detail: RunDetail }) {
       <Notices detail={detail} />
 
       {failures.map((f, i) => (
-        <FailurePanel key={i} run={run} failure={f} onShowInLog={showInLog} />
+        <FailurePanel key={i} run={run} failure={f} index={i} onShowInLog={showInLog} onAnalyzed={onChanged} />
       ))}
 
       {detail.trace.length > 1 && (

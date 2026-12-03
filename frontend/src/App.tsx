@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { NavLink, Route, Routes, useNavigate } from 'react-router'
 import { api } from './api'
 import { useAsync } from './hooks'
+import { StatusContext } from './status'
 import { CommitPage } from './pages/CommitPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OverviewPage } from './pages/OverviewPage'
@@ -38,7 +39,7 @@ export function App() {
   const demo = status.status === 'success' && status.data.demo
 
   return (
-    <>
+    <StatusContext.Provider value={status.status === 'success' ? status.data : null}>
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/" className="brand">
@@ -66,9 +67,10 @@ export function App() {
       {status.status === 'success' && (
         <footer className="footer muted small">
           logger {status.data.version} ·{' '}
-          {status.data.collectors.map((c) => `${c.name} ${c.enabled ? '켜짐' : '꺼짐'}`).join(' · ')}
+          {status.data.collectors.map((c) => `${c.name} ${c.enabled ? '켜짐' : '꺼짐'}`).join(' · ')} · 규칙{' '}
+          {status.data.rules}개 · LLM {status.data.llm.enabled ? `${status.data.llm.model}` : '꺼짐'}
         </footer>
       )}
-    </>
+    </StatusContext.Provider>
   )
 }

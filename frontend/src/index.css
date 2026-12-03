@@ -1051,3 +1051,15 @@ h1.mono {
     padding-right: 8px;
   }
 }
+
+.analyze {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.analyze p {
+  flex-basis: 100%;
+}
